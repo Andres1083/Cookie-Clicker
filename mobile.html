@@ -3495,9 +3495,33 @@ STOP THE FANCY
 			if (window.Game && Game.setOnCrate) Game.setOnCrate(0);
 		}
 
+		var touchStart=null;
+		var swiped=false;
+		document.addEventListener('touchstart',function(e)
+		{
+			touchStart=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
+			swiped=false;
+		},{capture:true,passive:true});
+		document.addEventListener('touchmove',function(e)
+		{
+			if (!touchStart) return;
+			// Distancia en pantalla: la página se muestra reducida (viewport de 900 px).
+			var scale=window.visualViewport?window.visualViewport.scale:1;
+			var dx=e.touches[0].clientX-touchStart.x;
+			var dy=e.touches[0].clientY-touchStart.y;
+			if (Math.sqrt(dx*dx+dy*dy)*scale>10) swiped=true;
+		},{capture:true,passive:true});
+
 		document.addEventListener('touchend',function(e)
 		{
 			var item=e.target && e.target.closest ? e.target.closest('#store .product, #store .crate') : null;
+
+			// Deslizar no es tocar: se cierra la información y el próximo toque vuelve a consultar.
+			if (swiped)
+			{
+				if (inspectedItem || item) closeMobileInfo();
+				return;
+			}
 
 			if (!item)
 			{
@@ -3650,6 +3674,7 @@ STOP THE FANCY
 			if (!title) continue;
 			var key=(title.childNodes.length && title.childNodes[0].nodeType===3?title.childNodes[0].textContent:title.textContent).trim();
 			if (!key) continue;
+			var stateKey=Game.onMenu+':'+key;
 			if (!title.querySelector('.mobileCollapseArrow'))
 			{
 				var arrow=document.createElement('span');
@@ -3667,12 +3692,12 @@ STOP THE FANCY
 						target.classList.toggle('mobilePrefsCollapsed',!!collapseState[heading]);
 						this.textContent=collapseState[heading]?'›':'⌄';
 					};
-				})(section,key));
+				})(section,stateKey));
 				title.appendChild(arrow);
 			}
-			section.classList.toggle('mobilePrefsCollapsed',!!collapseState[key]);
+			section.classList.toggle('mobilePrefsCollapsed',!!collapseState[stateKey]);
 			var existingArrow=title.querySelector('.mobileCollapseArrow');
-			if (existingArrow) existingArrow.textContent=collapseState[key]?'›':'⌄';
+			if (existingArrow) existingArrow.textContent=collapseState[stateKey]?'›':'⌄';
 		}
 	}
 
@@ -3699,11 +3724,12 @@ STOP THE FANCY
 		if (!config.enabled || document.hidden || !window.Game || !Game.ready || Game.OnAscend) return;
 		if (config.mode==='hold' && !held) return;
 		var now=Date.now();
-		if (now-lastClick>=1000/config.speed)
-		{
-			lastClick=now;
-			if (typeof Game.ClickCookie==='function') Game.ClickCookie();
-		}
+		var interval=1000/config.speed;
+		// El juego descarta los clics separados por menos de 20 ms.
+		if (now-lastClick<interval || now-Game.lastClick<20) return;
+		// Avanzar por intervalos exactos evita perder velocidad por el redondeo del temporizador.
+		lastClick=now-lastClick>interval*2?now:lastClick+interval;
+		if (typeof Game.ClickCookie==='function') Game.ClickCookie();
 	}
 
 	function shimmerLoop()
@@ -3727,6 +3753,7 @@ STOP THE FANCY
 		style.textContent=
 			'.mobileCollapseArrow{float:right;display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:32px;margin:-5px -8px -5px 8px;color:#fff;font: bold 24px Tahoma,Arial,sans-serif;cursor:pointer;touch-action:manipulation;opacity:.85;}'+
 			'.mobileCollapseArrow:active{opacity:.5;}'+
+			'#bigCookie{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}'+
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
 			'.mobileAutoClickerBlock .option.focused{border-color:#9cf;color:#fff;box-shadow:0 0 5px rgba(100,180,255,.45);}';
@@ -3757,7 +3784,7 @@ STOP THE FANCY
 		clearInterval(bootTimer);
 	},250);
 
-	setInterval(clickLoop,20);
+	setInterval(clickLoop,10);
 	setInterval(shimmerLoop,250);
 	setInterval(bindHoldMode,500);
 })();
