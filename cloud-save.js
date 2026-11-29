@@ -20,6 +20,21 @@
     ui.status.textContent = message;
     ui.status.style.color = isError ? '#ff8b8b' : '#b9e6b9';
   }
+  function cloudIndicator(state) {
+    if (!ui.open) return;
+    var colors = {
+      offline: ['#292929', '#aaa', 'Nube desconectada'],
+      pending: ['#66521c', '#ffd66b', 'Cuenta conectada; sincronización pendiente'],
+      syncing: ['#174b70', '#8fd3ff', 'Sincronizando con la nube…'],
+      saved: ['#176b35', '#baffc8', 'Partida guardada en la nube'],
+      error: ['#702727', '#ffc0c0', 'Error de sincronización']
+    };
+    var color = colors[state] || colors.offline;
+    ui.open.style.background = color[0];
+    ui.open.style.borderColor = color[1];
+    ui.open.style.color = '#fff';
+    ui.open.title = color[2];
+  }
   function showPanel(show) {
     if (ui.panel) ui.panel.style.display = show ? 'block' : 'none';
   }
@@ -50,6 +65,7 @@
     open.id = 'ccCloudOpen';
     open.type = 'button';
     open.textContent = '☁ Cuenta';
+    open.style.transition = 'background .2s,border-color .2s';
     open.addEventListener('click', function () { showPanel(true); });
 
     var panel = document.createElement('div');
@@ -173,6 +189,7 @@
       var result = await client.auth.signOut();
       if (result.error) throw result.error;
       session = null;
+      cloudIndicator('offline');
       initialSyncFor = '';
       setSignedIn(null);
       status('Sesión cerrada. Tu partida local sigue guardada en este dispositivo.');
@@ -234,6 +251,7 @@
     if (!manual && initialSyncFor === userId) return;
     syncBusy = true;
     try {
+      cloudIndicator('syncing');
       status('Revisando la partida de tu cuenta…');
       var result = await client.from(TABLE).select('save_data,save_time,updated_at').eq('user_id', userId).maybeSingle();
       if (result.error) throw result.error;
@@ -271,7 +289,9 @@
         status('Tu partida ya está sincronizada.');
       }
       initialSyncFor = userId;
+      cloudIndicator('saved');
     } catch (error) {
+      cloudIndicator('error');
       status((error.message || 'No se pudo sincronizar.') + ' Tu partida local no se ha borrado.', true);
     } finally {
       syncBusy = false;
@@ -283,9 +303,12 @@
     clearTimeout(uploadTimer);
     uploadTimer = setTimeout(async function () {
       try {
+        cloudIndicator('syncing');
         await uploadCurrentSave();
+        cloudIndicator('saved');
         status('Guardado en la nube actualizado.');
       } catch (error) {
+        cloudIndicator('error');
         status('No se pudo actualizar la nube: ' + (error.message || 'error de conexión') + '. El guardado local sigue activo.', true);
       }
     }, 1800);
@@ -326,9 +349,11 @@
         status('Enlace de recuperación válido. Escribe una nueva contraseña.');
       }
       if (nextSession && nextSession.user) {
+        cloudIndicator('pending');
         setTimeout(function () { syncInitial(false); }, 0);
       } else {
         initialSyncFor = '';
+        cloudIndicator('offline');
         if (event === 'SIGNED_OUT') status('Sesión cerrada. Tu partida local sigue guardada.');
       }
     });
@@ -340,8 +365,13 @@
     }
     session = auth.data.session;
     setSignedIn(session && session.user ? session.user : null);
-    if (session) status('Cuenta conectada. Esperando a que termine de cargar la partida…');
-    else status('Puedes crear una cuenta o iniciar sesión para guardar en la nube.');
+    if (session) {
+      cloudIndicator('pending');
+      status('Cuenta conectada. Esperando a que termine de cargar la partida…');
+    } else {
+      cloudIndicator('offline');
+      status('Puedes crear una cuenta o iniciar sesión para guardar en la nube.');
+    }
 
     window.addEventListener('online', function () {
       if (session) syncInitial(true);
