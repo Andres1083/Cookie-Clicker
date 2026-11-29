@@ -50,7 +50,7 @@ Code and graphics copyright Orteil, 2013-2026
 Feel free to alter this code to your liking, but please do not re-host it, do not profit from it and do not present it as your own.
 -->
 
-<meta name="viewport" content="width=900, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
 <script>
 	// Prevent pinch-to-zoom in iOS Safari, including the installed home-screen app.
 	(function()
@@ -61,9 +61,40 @@ Feel free to alter this code to your liking, but please do not re-host it, do no
 		}
 		document.addEventListener('gesturestart',blockPinchZoom,{passive:false});
 		document.addEventListener('gesturechange',blockPinchZoom,{passive:false});
+
+		// Bloquea el arrastre de la pantalla completa. Solo se desplaza lo que
+		// tiene contenido propio para recorrer (tienda, menús, listas).
+		var lastX=0;
+		var lastY=0;
+		function canScroll(el,dx,dy)
+		{
+			if (el.tagName==='INPUT' && el.type==='range') return true;
+			var vertical=Math.abs(dy)>=Math.abs(dx);
+			var delta=vertical?dy:dx;
+			for (;el && el!==document.body && el!==document.documentElement;el=el.parentElement)
+			{
+				if (el.nodeType!==1) continue;
+				var style=window.getComputedStyle(el);
+				if (!/auto|scroll/.test(vertical?style.overflowY:style.overflowX)) continue;
+				var position=vertical?el.scrollTop:el.scrollLeft;
+				var max=vertical?el.scrollHeight-el.clientHeight:el.scrollWidth-el.clientWidth;
+				if ((delta>0 && position>0) || (delta<0 && position<max-1)) return true;
+			}
+			return false;
+		}
+		document.addEventListener('touchstart',function(e)
+		{
+			lastX=e.touches[0].clientX;
+			lastY=e.touches[0].clientY;
+		},{capture:true,passive:true});
 		document.addEventListener('touchmove',function(e)
 		{
-			if (e.touches && e.touches.length>1) blockPinchZoom(e);
+			if (e.touches.length>1) {blockPinchZoom(e);return;}
+			var dx=e.touches[0].clientX-lastX;
+			var dy=e.touches[0].clientY-lastY;
+			lastX=e.touches[0].clientX;
+			lastY=e.touches[0].clientY;
+			if ((dx || dy) && !canScroll(e.target,dx,dy)) blockPinchZoom(e);
 		},{passive:false});
 	})();
 </script>
@@ -3461,6 +3492,13 @@ STOP THE FANCY
 
 
 /**{overflow:hidden!important;}*/</style>
+<style>
+	/* La página queda fija: nada se desplaza fuera del juego. */
+	html,body{position:fixed;left:0;top:0;margin:0;overflow:hidden;overscroll-behavior:none;}
+	#sectionRight,#centerArea,.crateBox{overscroll-behavior:contain;}
+	/* La zona central sigue fija; solo se desplazan los menús (Opciones, Estadísticas, Info). */
+	#game.onMenu #centerArea{overflow-y:auto;-webkit-overflow-scrolling:touch;}
+</style>
 <script src="main.js?v=20261129a"></script>
 
 <script>
@@ -3505,7 +3543,7 @@ STOP THE FANCY
 		document.addEventListener('touchmove',function(e)
 		{
 			if (!touchStart) return;
-			// Distancia en pantalla: la página se muestra reducida (viewport de 900 px).
+			// Distancia en pantalla, aunque la página esté ampliada o reducida.
 			var scale=window.visualViewport?window.visualViewport.scale:1;
 			var dx=e.touches[0].clientX-touchStart.x;
 			var dy=e.touches[0].clientY-touchStart.y;
@@ -3560,6 +3598,7 @@ STOP THE FANCY
 	var lastClick=0;
 	var collapseState={};
 	var bootTimer=0;
+	var lastMenu='';
 	var shimmerOptions=[
 		{key:'golden',id:'mobileAutoGolden',label:'Galletas doradas'},
 		{key:'wrath',id:'mobileAutoWrath',label:'Galletas de ira'},
@@ -3769,6 +3808,13 @@ STOP THE FANCY
 		Game.UpdateMenu=function()
 		{
 			var result=originalUpdateMenu.apply(this,arguments);
+			if (Game.onMenu!==lastMenu)
+			{
+				// Al cambiar o cerrar un menú se vuelve arriba; la zona central no tiene scroll propio.
+				lastMenu=Game.onMenu;
+				var area=document.getElementById('centerArea');
+				if (area) area.scrollTop=0;
+			}
 			if (Game.onMenu==='prefs' || Game.onMenu==='stats')
 			{
 				var menu=document.getElementById('menu');
