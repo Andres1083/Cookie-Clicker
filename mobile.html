@@ -3531,7 +3531,7 @@ STOP THE FANCY
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10};
+	var config={enabled:false,mode:'auto',speed:10,golden:false};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3546,6 +3546,7 @@ STOP THE FANCY
 			if (parsed && typeof parsed==='object')
 			{
 				config.enabled=!!parsed.enabled;
+				config.golden=!!parsed.golden;
 				config.mode=parsed.mode==='hold'?'hold':'auto';
 				config.speed=Math.max(1,Math.min(50,parseInt(parsed.speed,10)||10));
 			}
@@ -3565,6 +3566,12 @@ STOP THE FANCY
 		var hold=document.getElementById('mobileAutoModeHold');
 		var slider=document.getElementById('mobileAutoSpeed');
 		var value=document.getElementById('mobileAutoSpeedValue');
+		var golden=document.getElementById('mobileAutoGolden');
+		if (golden)
+		{
+			golden.textContent='Galletas doradas: '+(config.golden?'ACTIVADO':'DESACTIVADO');
+			golden.classList.toggle('neato',config.golden);
+		}
 		if (toggle)
 		{
 			toggle.textContent='Autoclicker: '+(config.enabled?'ACTIVADO':'DESACTIVADO');
@@ -3592,6 +3599,8 @@ STOP THE FANCY
 						'<input id="mobileAutoSpeed" type="range" min="1" max="50" step="1" value="'+config.speed+'" style="width:90%;max-width:280px;touch-action:pan-y;">'+
 						'<div id="mobileAutoSpeedValue" style="font-size:11px;margin-top:3px;">'+config.speed+' clics por segundo</div>'+
 						'<div style="font-size:10px;opacity:0.65;margin-top:7px;">El modo automático funciona sin tocar la galleta. En mantener pulsado, debes dejar el dedo sobre ella.</div>'+
+						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileAutoGolden">Galletas doradas: DESACTIVADO</a></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Recoge solo las doradas (no las de ira ni los renos). Funciona aunque el autoclicker de la galleta esté apagado.</div>'+
 					'</div>'+
 				'</div>'+
 			'</div>';
@@ -3606,6 +3615,8 @@ STOP THE FANCY
 		if (hold) hold.addEventListener('click',function(e){e.preventDefault();api.setMode('hold');});
 		if (toggle) toggle.addEventListener('click',function(e){e.preventDefault();api.toggle();});
 		if (slider) slider.addEventListener('input',function(){api.setSpeed(this.value);});
+		var golden=document.getElementById('mobileAutoGolden');
+		if (golden) golden.addEventListener('click',function(e){e.preventDefault();api.toggleGolden();});
 		refreshPanel();
 	}
 
@@ -3655,6 +3666,7 @@ STOP THE FANCY
 
 	var api=window.MobileCookieClicker={
 		toggle:function(){config.enabled=!config.enabled;if(!config.enabled)held=false;saveConfig();refreshPanel();},
+		toggleGolden:function(){config.golden=!config.golden;saveConfig();refreshPanel();},
 		setMode:function(mode){config.mode=mode==='hold'?'hold':'auto';held=false;saveConfig();refreshPanel();},
 		setSpeed:function(speed){config.speed=Math.max(1,Math.min(50,parseInt(speed,10)||1));saveConfig();refreshPanel();}
 	};
@@ -3679,6 +3691,17 @@ STOP THE FANCY
 		{
 			lastClick=now;
 			if (typeof Game.ClickCookie==='function') Game.ClickCookie();
+		}
+	}
+
+	function goldenLoop()
+	{
+		if (!config.golden || document.hidden || !window.Game || !Game.ready || Game.OnAscend) return;
+		// Copia de la lista: pop() quita elementos de Game.shimmers.
+		var shimmers=Game.shimmers.slice();
+		for (var i=0;i<shimmers.length;i++)
+		{
+			if (shimmers[i].type==='golden' && !shimmers[i].wrath) shimmers[i].pop();
 		}
 	}
 
@@ -3721,6 +3744,7 @@ STOP THE FANCY
 	},250);
 
 	setInterval(clickLoop,20);
+	setInterval(goldenLoop,250);
 	setInterval(bindHoldMode,500);
 })();
 </script>
