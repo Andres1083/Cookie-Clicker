@@ -3495,9 +3495,33 @@ STOP THE FANCY
 			if (window.Game && Game.setOnCrate) Game.setOnCrate(0);
 		}
 
+		var touchStart=null;
+		var swiped=false;
+		document.addEventListener('touchstart',function(e)
+		{
+			touchStart=e.touches.length===1?{x:e.touches[0].clientX,y:e.touches[0].clientY}:null;
+			swiped=false;
+		},{capture:true,passive:true});
+		document.addEventListener('touchmove',function(e)
+		{
+			if (!touchStart) return;
+			// Distancia en pantalla: la página se muestra reducida (viewport de 900 px).
+			var scale=window.visualViewport?window.visualViewport.scale:1;
+			var dx=e.touches[0].clientX-touchStart.x;
+			var dy=e.touches[0].clientY-touchStart.y;
+			if (Math.sqrt(dx*dx+dy*dy)*scale>10) swiped=true;
+		},{capture:true,passive:true});
+
 		document.addEventListener('touchend',function(e)
 		{
 			var item=e.target && e.target.closest ? e.target.closest('#store .product, #store .crate') : null;
+
+			// Deslizar no es tocar: se cierra la información y el próximo toque vuelve a consultar.
+			if (swiped)
+			{
+				if (inspectedItem || item) closeMobileInfo();
+				return;
+			}
 
 			if (!item)
 			{
@@ -3531,11 +3555,16 @@ STOP THE FANCY
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
 	var bootTimer=0;
+	var shimmerOptions=[
+		{key:'golden',id:'mobileAutoGolden',label:'Galletas doradas'},
+		{key:'wrath',id:'mobileAutoWrath',label:'Galletas de ira'},
+		{key:'reindeer',id:'mobileAutoReindeer',label:'Renos'}
+	];
 
 	try
 	{
@@ -3546,6 +3575,9 @@ STOP THE FANCY
 			if (parsed && typeof parsed==='object')
 			{
 				config.enabled=!!parsed.enabled;
+				config.golden=!!parsed.golden;
+				config.wrath=!!parsed.wrath;
+				config.reindeer=!!parsed.reindeer;
 				config.mode=parsed.mode==='hold'?'hold':'auto';
 				config.speed=Math.max(1,Math.min(50,parseInt(parsed.speed,10)||10));
 			}
@@ -3565,6 +3597,13 @@ STOP THE FANCY
 		var hold=document.getElementById('mobileAutoModeHold');
 		var slider=document.getElementById('mobileAutoSpeed');
 		var value=document.getElementById('mobileAutoSpeedValue');
+		shimmerOptions.forEach(function(option)
+		{
+			var button=document.getElementById(option.id);
+			if (!button) return;
+			button.textContent=option.label+': '+(config[option.key]?'ACTIVADO':'DESACTIVADO');
+			button.classList.toggle('neato',config[option.key]);
+		});
 		if (toggle)
 		{
 			toggle.textContent='Autoclicker: '+(config.enabled?'ACTIVADO':'DESACTIVADO');
@@ -3592,6 +3631,9 @@ STOP THE FANCY
 						'<input id="mobileAutoSpeed" type="range" min="1" max="50" step="1" value="'+config.speed+'" style="width:90%;max-width:280px;touch-action:pan-y;">'+
 						'<div id="mobileAutoSpeedValue" style="font-size:11px;margin-top:3px;">'+config.speed+' clics por segundo</div>'+
 						'<div style="font-size:10px;opacity:0.65;margin-top:7px;">El modo automático funciona sin tocar la galleta. En mantener pulsado, debes dejar el dedo sobre ella.</div>'+
+						'<div style="margin:12px 0px 4px;font-size:12px;opacity:0.8;">Recoger automáticamente</div>'+
+						shimmerOptions.map(function(option){return '<div style="margin:4px 0px;"><a class="option smallFancyButton" id="'+option.id+'"></a></div>';}).join('')+
+						'<div style="font-size:10px;opacity:0.65;">Funcionan aunque el autoclicker de la galleta esté apagado. Ojo: las galletas de ira pueden dar efectos negativos.</div>'+
 					'</div>'+
 				'</div>'+
 			'</div>';
@@ -3606,6 +3648,11 @@ STOP THE FANCY
 		if (hold) hold.addEventListener('click',function(e){e.preventDefault();api.setMode('hold');});
 		if (toggle) toggle.addEventListener('click',function(e){e.preventDefault();api.toggle();});
 		if (slider) slider.addEventListener('input',function(){api.setSpeed(this.value);});
+		shimmerOptions.forEach(function(option)
+		{
+			var button=document.getElementById(option.id);
+			if (button) button.addEventListener('click',function(e){e.preventDefault();api.toggleShimmer(option.key);});
+		});
 		refreshPanel();
 	}
 
@@ -3627,6 +3674,7 @@ STOP THE FANCY
 			if (!title) continue;
 			var key=(title.childNodes.length && title.childNodes[0].nodeType===3?title.childNodes[0].textContent:title.textContent).trim();
 			if (!key) continue;
+			var stateKey=Game.onMenu+':'+key;
 			if (!title.querySelector('.mobileCollapseArrow'))
 			{
 				var arrow=document.createElement('span');
@@ -3644,17 +3692,18 @@ STOP THE FANCY
 						target.classList.toggle('mobilePrefsCollapsed',!!collapseState[heading]);
 						this.textContent=collapseState[heading]?'›':'⌄';
 					};
-				})(section,key));
+				})(section,stateKey));
 				title.appendChild(arrow);
 			}
-			section.classList.toggle('mobilePrefsCollapsed',!!collapseState[key]);
+			section.classList.toggle('mobilePrefsCollapsed',!!collapseState[stateKey]);
 			var existingArrow=title.querySelector('.mobileCollapseArrow');
-			if (existingArrow) existingArrow.textContent=collapseState[key]?'›':'⌄';
+			if (existingArrow) existingArrow.textContent=collapseState[stateKey]?'›':'⌄';
 		}
 	}
 
 	var api=window.MobileCookieClicker={
 		toggle:function(){config.enabled=!config.enabled;if(!config.enabled)held=false;saveConfig();refreshPanel();},
+		toggleShimmer:function(key){config[key]=!config[key];saveConfig();refreshPanel();},
 		setMode:function(mode){config.mode=mode==='hold'?'hold':'auto';held=false;saveConfig();refreshPanel();},
 		setSpeed:function(speed){config.speed=Math.max(1,Math.min(50,parseInt(speed,10)||1));saveConfig();refreshPanel();}
 	};
@@ -3675,10 +3724,24 @@ STOP THE FANCY
 		if (!config.enabled || document.hidden || !window.Game || !Game.ready || Game.OnAscend) return;
 		if (config.mode==='hold' && !held) return;
 		var now=Date.now();
-		if (now-lastClick>=1000/config.speed)
+		var interval=1000/config.speed;
+		// El juego descarta los clics separados por menos de 20 ms.
+		if (now-lastClick<interval || now-Game.lastClick<20) return;
+		// Avanzar por intervalos exactos evita perder velocidad por el redondeo del temporizador.
+		lastClick=now-lastClick>interval*2?now:lastClick+interval;
+		if (typeof Game.ClickCookie==='function') Game.ClickCookie();
+	}
+
+	function shimmerLoop()
+	{
+		if (document.hidden || !window.Game || !Game.ready || Game.OnAscend) return;
+		// Copia de la lista: pop() quita elementos de Game.shimmers.
+		var shimmers=Game.shimmers.slice();
+		for (var i=0;i<shimmers.length;i++)
 		{
-			lastClick=now;
-			if (typeof Game.ClickCookie==='function') Game.ClickCookie();
+			var kind=shimmers[i].type;
+			if (kind==='golden' && shimmers[i].wrath) kind='wrath';
+			if (config[kind]===true) shimmers[i].pop();
 		}
 	}
 
@@ -3690,6 +3753,7 @@ STOP THE FANCY
 		style.textContent=
 			'.mobileCollapseArrow{float:right;display:inline-flex;align-items:center;justify-content:center;min-width:36px;height:32px;margin:-5px -8px -5px 8px;color:#fff;font: bold 24px Tahoma,Arial,sans-serif;cursor:pointer;touch-action:manipulation;opacity:.85;}'+
 			'.mobileCollapseArrow:active{opacity:.5;}'+
+			'#bigCookie{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}'+
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
 			'.mobileAutoClickerBlock .option.focused{border-color:#9cf;color:#fff;box-shadow:0 0 5px rgba(100,180,255,.45);}';
@@ -3720,7 +3784,8 @@ STOP THE FANCY
 		clearInterval(bootTimer);
 	},250);
 
-	setInterval(clickLoop,20);
+	setInterval(clickLoop,10);
+	setInterval(shimmerLoop,250);
 	setInterval(bindHoldMode,500);
 })();
 </script>
