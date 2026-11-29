@@ -3595,7 +3595,9 @@ STOP THE FANCY
 					'</div>'+
 				'</div>'+
 			'</div>';
-		menu.insertAdjacentHTML('beforeend',html);
+		var bottomSpacer=menu.querySelector('div[style*="height:128px"]');
+		if (bottomSpacer) bottomSpacer.insertAdjacentHTML('beforebegin',html);
+		else menu.insertAdjacentHTML('beforeend',html);
 		var auto=document.getElementById('mobileAutoModeAuto');
 		var hold=document.getElementById('mobileAutoModeHold');
 		var toggle=document.getElementById('mobileAutoToggle');
