@@ -67,6 +67,9 @@
         '<button type="button" id="ccCloudSignUp">Crear cuenta</button>' +
         '<button type="button" id="ccCloudReset">Recuperar contraseña</button>' +
       '</div>' +
+      '<div id="ccCloudRecovery" style="display:none">' +
+        '<button type="button" id="ccCloudUpdatePassword">Guardar nueva contraseña</button>' +
+      '</div>' +
       '<div id="ccCloudSignedButtons" style="display:none">' +
         '<button type="button" id="ccCloudSync">Sincronizar ahora</button>' +
         '<button type="button" id="ccCloudSignOut">Cerrar sesión</button>' +
@@ -84,11 +87,13 @@
     ui.password = byId('ccCloudPassword');
     ui.authButtons = byId('ccCloudAuthButtons');
     ui.signedButtons = byId('ccCloudSignedButtons');
+    ui.recovery = byId('ccCloudRecovery');
 
     byId('ccCloudClose').addEventListener('click', function () { showPanel(false); });
     byId('ccCloudSignIn').addEventListener('click', signIn);
     byId('ccCloudSignUp').addEventListener('click', signUp);
     byId('ccCloudReset').addEventListener('click', resetPassword);
+    byId('ccCloudUpdatePassword').addEventListener('click', updatePassword);
     byId('ccCloudSignOut').addEventListener('click', signOut);
     byId('ccCloudSync').addEventListener('click', function () { syncInitial(true); });
     setSignedIn(null);
@@ -144,6 +149,21 @@
       if (result.error) throw result.error;
       status('Si el correo está registrado, recibirás instrucciones para recuperar la contraseña.');
     } catch (error) { status(error.message || 'No se pudo enviar el correo.', true); }
+  }
+
+  async function updatePassword() {
+    try {
+      var password = ui.password.value || '';
+      if (password.length < 8) throw new Error('La nueva contraseña debe tener al menos 8 caracteres.');
+      status('Actualizando contraseña…');
+      var result = await client.auth.updateUser({ password: password });
+      if (result.error) throw result.error;
+      ui.password.value = '';
+      ui.recovery.style.display = 'none';
+      ui.authButtons.style.display = session ? 'none' : 'block';
+      ui.signedButtons.style.display = session ? 'block' : 'none';
+      status('Contraseña actualizada correctamente.');
+    } catch (error) { status(error.message || 'No se pudo actualizar la contraseña.', true); }
   }
 
   async function signOut() {
@@ -295,6 +315,15 @@
     client.auth.onAuthStateChange(function (event, nextSession) {
       session = nextSession;
       setSignedIn(nextSession && nextSession.user ? nextSession.user : null);
+      if (event === 'PASSWORD_RECOVERY') {
+        showPanel(true);
+        ui.authButtons.style.display = 'none';
+        ui.signedButtons.style.display = 'none';
+        ui.recovery.style.display = 'block';
+        ui.password.value = '';
+        ui.password.placeholder = 'Escribe tu nueva contraseña';
+        status('Enlace de recuperación válido. Escribe una nueva contraseña.');
+      }
       if (nextSession && nextSession.user) {
         setTimeout(function () { syncInitial(false); }, 0);
       } else {
@@ -312,6 +341,10 @@
     setSignedIn(session && session.user ? session.user : null);
     if (session) status('Cuenta conectada. Esperando a que termine de cargar la partida…');
     else status('Puedes crear una cuenta o iniciar sesión para guardar en la nube.');
+
+    window.addEventListener('online', function () {
+      if (session) syncInitial(true);
+    });
 
     var attempts = 0;
     var waitForGame = setInterval(function () {
