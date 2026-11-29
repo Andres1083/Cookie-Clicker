@@ -3464,12 +3464,11 @@ STOP THE FANCY
 <script src="main.js?v=20261129a"></script>
 
 <script>
-	// En móvil: primer toque = consultar; segundo toque rápido = comprar.
-	// Solo afecta a productos y mejoras dentro de la tienda de esta página.
+	// En móvil: primer toque consulta; desde el segundo, permite compras consecutivas.
+	// Tocar fuera de la tienda cierra la información.
 	(function()
 	{
-		var lastItem=null;
-		var lastTap=0;
+		var inspectedItem=null;
 		var hint=null;
 		var hintTimer=0;
 
@@ -3479,35 +3478,51 @@ STOP THE FANCY
 			{
 				hint=document.createElement('div');
 				hint.id='mobileInspectBeforeBuy';
-				hint.textContent='Información mostrada. Toca otra vez para comprar.';
+				hint.textContent='Información mostrada. Toca de nuevo para comprar.';
 				hint.style.cssText='position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:1000000000;max-width:90%;padding:9px 13px;border:1px solid rgba(255,255,255,0.35);border-radius:7px;background:rgba(0,0,0,0.92);color:#fff;text-align:center;font:13px Tahoma,Arial,sans-serif;pointer-events:none;box-shadow:0 2px 10px #000;';
 				document.body.appendChild(hint);
 			}
 			hint.style.display='block';
 			clearTimeout(hintTimer);
-			hintTimer=setTimeout(function(){if(hint)hint.style.display='none';},1800);
+			hintTimer=setTimeout(function(){if(hint)hint.style.display='none';},2200);
+		}
+
+		function closeMobileInfo()
+		{
+			inspectedItem=null;
+			if (hint) hint.style.display='none';
+			if (window.Game && Game.tooltip && Game.tooltip.hide) Game.tooltip.hide();
+			if (window.Game && Game.setOnCrate) Game.setOnCrate(0);
 		}
 
 		document.addEventListener('touchend',function(e)
 		{
 			var item=e.target && e.target.closest ? e.target.closest('#store .product, #store .crate') : null;
-			if (!item) return;
 
-			var now=Date.now();
-			if (lastItem===item)
+			if (!item)
 			{
-				lastItem=null;
-				lastTap=0;
-				if (hint) hint.style.display='none';
+				if (inspectedItem) closeMobileInfo();
 				return;
 			}
 
-			lastItem=item;
-			lastTap=now;
+			if (inspectedItem===item)
+			{
+				// Ya se mostró la información: deja pasar este toque y los siguientes
+				// para que Cookie Clicker gestione la compra normalmente.
+				return;
+			}
+
+			inspectedItem=item;
 			e.preventDefault();
 			e.stopPropagation();
 			e.stopImmediatePropagation();
 			showInspectHint();
+		},true);
+
+		document.addEventListener('click',function(e)
+		{
+			var item=e.target && e.target.closest ? e.target.closest('#store .product, #store .crate') : null;
+			if (!item && inspectedItem) closeMobileInfo();
 		},true);
 	})();
 </script>
