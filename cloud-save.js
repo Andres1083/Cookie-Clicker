@@ -125,7 +125,8 @@
       status('Creando tu cuenta…');
       var result = await client.auth.signUp({
         email: credentials.email,
-        password: credentials.password
+        password: credentials.password,
+        options: { emailRedirectTo: window.location.origin + window.location.pathname }
       });
       if (result.error) throw result.error;
       if (result.data.session) {
