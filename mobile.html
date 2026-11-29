@@ -3599,6 +3599,23 @@ STOP THE FANCY
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
+	var collapseStorageKey='CookieClickerMobileMenuFolds';
+	try
+	{
+		var savedCollapseState=localStorage.getItem(collapseStorageKey);
+		if (savedCollapseState)
+		{
+			var parsedCollapseState=JSON.parse(savedCollapseState);
+			if (parsedCollapseState && typeof parsedCollapseState==='object' && !Array.isArray(parsedCollapseState))
+				collapseState=parsedCollapseState;
+		}
+	}
+	catch(e){collapseState={};}
+
+	function saveCollapseState()
+	{
+		try{localStorage.setItem(collapseStorageKey,JSON.stringify(collapseState));}catch(e){}
+	}
 	var bootTimer=0;
 	var lastMenu='';
 	var shimmerOptions=[
@@ -3730,6 +3747,7 @@ STOP THE FANCY
 						e.preventDefault();
 						e.stopPropagation();
 						collapseState[heading]=!collapseState[heading];
+						saveCollapseState();
 						target.classList.toggle('mobilePrefsCollapsed',!!collapseState[heading]);
 						this.textContent=collapseState[heading]?'›':'⌄';
 					};
