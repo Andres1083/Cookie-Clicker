@@ -158,10 +158,15 @@
     } catch (error) { status(error.message || 'No se pudo cerrar sesión.', true); }
   }
 
-  function localSaveExists() {
-    try { return !!(window.Game && Game.SaveTo && localStorage.getItem(Game.SaveTo)); }
-    catch (e) { return false; }
+  function localStoredSave() {
+    try {
+      var stored = window.Game && Game.SaveTo ? localStorage.getItem(Game.SaveTo) : '';
+      if (!stored) return null;
+      return { save_data: stored, save_time: saveTimestamp(stored) };
+    } catch (e) { return null; }
   }
+
+  function localSaveExists() { return !!localStoredSave(); }
 
   function saveTimestamp(save) {
     try {
@@ -213,8 +218,9 @@
       if (result.error) throw result.error;
 
       var row = result.data;
-      var hasLocal = localSaveExists();
-      var local = currentSave();
+      var storedLocal = localStoredSave();
+      var hasLocal = !!storedLocal;
+      var local = storedLocal || currentSave();
 
       if (!row) {
         if (hasLocal && local) {
