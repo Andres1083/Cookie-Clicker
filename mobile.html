@@ -3705,12 +3705,12 @@ STOP THE FANCY
 		Game.UpdateMenu=function()
 		{
 			var result=originalUpdateMenu.apply(this,arguments);
-			if (Game.onMenu==='prefs')
+			if (Game.onMenu==='prefs' || Game.onMenu==='stats')
 			{
 				var menu=document.getElementById('menu');
 				if (menu)
 				{
-					addAutoClickerPanel(menu);
+					if (Game.onMenu==='prefs') addAutoClickerPanel(menu);
 					makeHeadingsCollapsible(menu);
 				}
 			}
