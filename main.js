@@ -2251,6 +2251,28 @@ Game.Launch=function()
 			Game.resize();
 			if (App && App.onResize) App.onResize();
 		});
+
+		// iOS Safari can finish a pinch-zoom gesture after its regular resize event.
+		// When the visual viewport returns to its initial scale, run the game's
+		// layout pass once more so the wrapper returns to its original dimensions.
+		if (window.visualViewport)
+		{
+			var initialVisualViewportScale=window.visualViewport.scale || 1;
+			var visualViewportResizePending=false;
+			window.visualViewport.addEventListener('resize',function()
+			{
+				if (Math.abs(window.visualViewport.scale-initialVisualViewportScale)>0.02) return;
+				if (visualViewportResizePending) return;
+				visualViewportResizePending=true;
+				requestAnimationFrame(function()
+				{
+					visualViewportResizePending=false;
+					if (!window.visualViewport || Math.abs(window.visualViewport.scale-initialVisualViewportScale)>0.02) return;
+					Game.resize();
+					if (App && App.onResize) App.onResize();
+				});
+			});
+		}
 		
 		Game.resize=function()
 		{
