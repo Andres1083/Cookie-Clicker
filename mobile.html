@@ -51,6 +51,22 @@ Feel free to alter this code to your liking, but please do not re-host it, do no
 -->
 
 <meta name="viewport" content="width=900, initial-scale=1">
+<script>
+	// Prevent pinch-to-zoom in iOS Safari, including the installed home-screen app.
+	(function()
+	{
+		function blockPinchZoom(e)
+		{
+			if (e.cancelable) e.preventDefault();
+		}
+		document.addEventListener('gesturestart',blockPinchZoom,{passive:false});
+		document.addEventListener('gesturechange',blockPinchZoom,{passive:false});
+		document.addEventListener('touchmove',function(e)
+		{
+			if (e.touches && e.touches.length>1) blockPinchZoom(e);
+		},{passive:false});
+	})();
+</script>
 <link rel="shortcut icon" href="img/favicon.ico" />
 <script src="base64.js?v=20261129a"></script>
 
