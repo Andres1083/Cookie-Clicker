@@ -3716,7 +3716,7 @@ STOP THE FANCY
 						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileAutoCombo"></a></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Durante un Frenzy lanza Forzar la mano del destino (una vez, si hay magia). El hechizo puede fallar. Activa también Galletas doradas para recoger la que salga.</div>'+
 						'<div style="margin:14px 0px 4px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
-						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación (mejora o edificio)</label>'+
+						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar mejora morada</label>'+
 					'</div>'+
 				'</div>'+
 			'</div>';
@@ -3863,21 +3863,12 @@ STOP THE FANCY
 				consider({element:element,bulk:0,cost:upgradeCost,score:upgradeCost/upgradeTotalGain,upgrade:upgrade});
 			}
 			var best=bestAffordable||bestPending;
-			if (bestBuyAutoUpgrade && best && best.cost<=Game.cookies)
+			if (bestBuyAutoUpgrade && best && best.upgrade && best.cost<=Game.cookies && best.upgrade.canBuy())
 			{
-				// Compra únicamente la recomendación elegida: una mejora o el lote exacto de un edificio.
-				if (best.upgrade && best.upgrade.canBuy())
-				{
-					clearBestBuyHighlight();
-					best.upgrade.buy();
-					return;
-				}
-				if (best.building && best.bulk>0 && best.building.getSumPrice(best.bulk)<=Game.cookies)
-				{
-					clearBestBuyHighlight();
-					best.building.buy(best.bulk);
-					return;
-				}
+				// La compra automática se limita a las mejoras; nunca compra edificios.
+				clearBestBuyHighlight();
+				best.upgrade.buy();
+				return;
 			}
 			var nextHighlighted=[];
 			var nextClass=null;
