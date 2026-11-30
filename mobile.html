@@ -3787,7 +3787,9 @@ STOP THE FANCY
 			Game.cookiesMultByType=savedMaps.cookiesMultByType;
 			Game.effs=savedMaps.effs;
 		}
-		return Math.max(0,after-before);
+		var cpsGain=Math.max(0,after-before);
+		var clickGain=Math.max(0,(Game.computedMouseCps||0)-(saved.computedMouseCps||0));
+		return {cps:cpsGain,click:clickGain};
 	}
 
 	function bestBuyLoop()
@@ -3802,19 +3804,25 @@ STOP THE FANCY
 		try
 		{
 			var best=null;
-			var bulk=Math.max(1,parseInt(Game.buyBulk,10)||1);
-			if (bulk>1000) bulk=1;
-
+			// Compara la producción automática con el valor de los clics a la
+			// velocidad máxima normal del juego (15 clics por segundo).
+			var clickWeight=15;
+			var bulks=[1,10,100];
 			for (var i=0;i<Game.ObjectsById.length;i++)
 			{
 				var building=Game.ObjectsById[i];
 				if (!building || !building.l || building.l.classList.contains('locked')) continue;
-				var cost=building.getSumPrice(bulk);
-				if (!(cost>0) || cost>Game.cookies) continue;
-				var gain=measureBestBuyGain((function(target,amount){return function(){target.amount+=amount;};})(building,bulk));
-				if (!(gain>0)) continue;
-				var score=cost/gain;
-				if (!best || score<best.score) best={element:building.l,score:score};
+				for (var b=0;b<bulks.length;b++)
+				{
+					var amount=bulks[b];
+					var cost=building.getSumPrice(amount);
+					if (!(cost>0) || cost>Game.cookies) continue;
+					var gain=measureBestBuyGain((function(target,count){return function(){target.amount+=count;};})(building,amount));
+					var totalGain=gain.cps+gain.click*clickWeight;
+					if (!(totalGain>0)) continue;
+					var score=cost/totalGain;
+					if (!best || score<best.score) best={element:building.l,bulk:amount,score:score};
+				}
 			}
 
 			for (var u=0;u<Game.UpgradesInStore.length;u++)
@@ -3825,9 +3833,10 @@ STOP THE FANCY
 				var upgradeCost=upgrade.getPrice();
 				if (!(upgradeCost>0) || upgradeCost>Game.cookies) continue;
 				var upgradeGain=measureBestBuyGain((function(target){return function(){target.bought=1;};})(upgrade),(function(target){return function(){target.bought=0;};})(upgrade));
-				if (!(upgradeGain>0)) continue;
-				var upgradeScore=upgradeCost/upgradeGain;
-				if (!best || upgradeScore<best.score) best={element:element,score:upgradeScore};
+				var upgradeTotalGain=upgradeGain.cps+upgradeGain.click*clickWeight;
+				if (!(upgradeTotalGain>0)) continue;
+				var upgradeScore=upgradeCost/upgradeTotalGain;
+				if (!best || upgradeScore<best.score) best={element:element,bulk:0,score:upgradeScore};
 			}
 
 			clearBestBuyHighlight();
@@ -3835,6 +3844,13 @@ STOP THE FANCY
 			{
 				best.element.classList.add('mobileBestBuyHighlight');
 				bestBuyLast=best.element;
+				// Si la mejor opción requiere comprar 10 o 100 edificios,
+				// destaca también el selector de cantidad correspondiente.
+				if (best.bulk && best.bulk!==Game.buyBulk)
+				{
+					var bulkButton=document.getElementById('storeBulk'+best.bulk);
+					if (bulkButton) bulkButton.classList.add('mobileBestBuyHighlight');
+				}
 			}
 		}
 		catch(e)
@@ -3843,7 +3859,6 @@ STOP THE FANCY
 		}
 		finally{bestBuyBusy=false;}
 	}
-
 	function makeHeadingsCollapsible(menu)
 	{
 		var sections=menu.querySelectorAll('.subsection');
@@ -3963,7 +3978,7 @@ STOP THE FANCY
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
 			'.mobileAutoClickerBlock .option.focused{border-color:#9cf;color:#fff;box-shadow:0 0 5px rgba(100,180,255,.45);}'+
-			'.mobileBestBuyHighlight{position:relative!important;z-index:5!important;outline:3px solid #39f!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(45,145,255,.95),0 0 18px rgba(45,145,255,.45)!important;border-radius:8px!important;}';
+			'.mobileBestBuyHighlight{position:relative!important;z-index:5!important;outline:3px solid #39f!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(45,145,255,.95),0 0 18px rgba(45,145,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}';
 		document.head.appendChild(style);
 	}
 
