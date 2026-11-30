@@ -3741,7 +3741,7 @@ STOP THE FANCY
 	}
 
 	// Calcula el aumento real de CpS sin comprar nada ni conservar cambios de la simulación.
-	function measureBestBuyGain(change)
+	function measureBestBuyGain(change,rollback)
 	{
 		var fields=['cookiesPs','cookiesPsRaw','cookiesPsRawHighest','buildingCps','unbuffedCps','globalCpsMult','computedMouseCps','milkProgress','cpsSucked','recalculateGains'];
 		var saved={};
@@ -3772,6 +3772,7 @@ STOP THE FANCY
 		catch(e){after=before;}
 		finally
 		{
+			if (rollback) {try{rollback();}catch(e){}}
 			for (var k=0;k<objectStats.length;k++)
 			{
 				objectStats[k].object.amount=objectStats[k].amount;
@@ -3823,7 +3824,7 @@ STOP THE FANCY
 				if (!upgrade || !element || upgrade.bought || upgrade.pool==='toggle' || upgrade.pool==='prestige' || upgrade.pool==='tech' || upgrade.priceLumps>0 || upgrade.isVaulted() || !upgrade.canBuy()) continue;
 				var upgradeCost=upgrade.getPrice();
 				if (!(upgradeCost>0) || upgradeCost>Game.cookies) continue;
-				var upgradeGain=measureBestBuyGain((function(target){return function(){target.bought=1;};})(upgrade));
+				var upgradeGain=measureBestBuyGain((function(target){return function(){target.bought=1;};})(upgrade),(function(target){return function(){target.bought=0;};})(upgrade));
 				if (!(upgradeGain>0)) continue;
 				var upgradeScore=upgradeCost/upgradeGain;
 				if (!best || upgradeScore<best.score) best={element:element,score:upgradeScore};
