@@ -3626,10 +3626,15 @@ STOP THE FANCY
 	];
 	var comboFrenzy=null;
 	var bestBuyEnabled=false;
+	var bestBuyAutoUpgrade=false;
 	var bestBuyLast=null;
 	var bestBuyHighlighted=[];
 	var bestBuyBusy=false;
-	try{bestBuyEnabled=localStorage.getItem('CookieClickerMobileBestBuy')==='1';}catch(e){}
+	try
+	{
+		bestBuyEnabled=localStorage.getItem('CookieClickerMobileBestBuy')==='1';
+		bestBuyAutoUpgrade=localStorage.getItem('CookieClickerMobileBestBuyAutoUpgrade')==='1';
+	}catch(e){}
 
 	try
 	{
@@ -3685,6 +3690,8 @@ STOP THE FANCY
 			bestBuyToggle.textContent='Mejor compra: '+(bestBuyEnabled?'ACTIVADA':'DESACTIVADA');
 			bestBuyToggle.classList.toggle('neato',bestBuyEnabled);
 		}
+		var autoUpgrade=document.getElementById('mobileBestBuyAutoUpgrade');
+		if (autoUpgrade) autoUpgrade.checked=bestBuyAutoUpgrade;
 	}
 
 	function addAutoClickerPanel(menu)
@@ -3709,6 +3716,7 @@ STOP THE FANCY
 						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileAutoCombo"></a></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Durante un Frenzy lanza Forzar la mano del destino (una vez, si hay magia). El hechizo puede fallar. Activa también Galletas doradas para recoger la que salga.</div>'+
 						'<div style="margin:14px 0px 4px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
+						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar mejora recomendada</label>'+
 					'</div>'+
 				'</div>'+
 			'</div>';
@@ -3720,7 +3728,9 @@ STOP THE FANCY
 		var toggle=document.getElementById('mobileAutoToggle');
 		var slider=document.getElementById('mobileAutoSpeed');
 		var bestBuyToggle=document.getElementById('mobileBestBuyToggle');
+		var autoUpgrade=document.getElementById('mobileBestBuyAutoUpgrade');
 		if (bestBuyToggle) bestBuyToggle.addEventListener('click',function(e){e.preventDefault();bestBuyEnabled=!bestBuyEnabled;try{localStorage.setItem('CookieClickerMobileBestBuy',bestBuyEnabled?'1':'0');}catch(err){};if(!bestBuyEnabled)clearBestBuyHighlight();refreshPanel();});
+		if (autoUpgrade) autoUpgrade.addEventListener('change',function(){bestBuyAutoUpgrade=!!this.checked;try{localStorage.setItem('CookieClickerMobileBestBuyAutoUpgrade',bestBuyAutoUpgrade?'1':'0');}catch(e){}});
 		if (auto) auto.addEventListener('click',function(e){e.preventDefault();api.setMode('auto');});
 		if (hold) hold.addEventListener('click',function(e){e.preventDefault();api.setMode('hold');});
 		if (toggle) toggle.addEventListener('click',function(e){e.preventDefault();api.toggle();});
@@ -3850,9 +3860,16 @@ STOP THE FANCY
 				var upgradeGain=measureBestBuyGain((function(target){return function(){target.bought=1;};})(upgrade),(function(target){return function(){target.bought=0;};})(upgrade));
 				var upgradeTotalGain=upgradeGain.cps+upgradeGain.click*clickWeight;
 				if (!(upgradeTotalGain>0)) continue;
-				consider({element:element,bulk:0,cost:upgradeCost,score:upgradeCost/upgradeTotalGain});
+				consider({element:element,bulk:0,cost:upgradeCost,score:upgradeCost/upgradeTotalGain,upgrade:upgrade});
 			}
 			var best=bestAffordable||bestPending;
+			if (bestBuyAutoUpgrade && best && best.upgrade && best.cost<=Game.cookies && best.upgrade.canBuy())
+			{
+				// Compra únicamente la mejora que el recomendador ha elegido y solo una por ciclo.
+				clearBestBuyHighlight();
+				best.upgrade.buy();
+				return;
+			}
 			var nextHighlighted=[];
 			var nextClass=null;
 			if (best && best.element)
