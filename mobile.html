@@ -3902,18 +3902,18 @@ STOP THE FANCY
 			function addMark(candidate,cssClass)
 			{
 				if (!candidate || !candidate.element) return;
-				var existingMark=null;
-				for (var m=0;m<nextMarks.length;m++) if (nextMarks[m].element===candidate.element) {existingMark=nextMarks[m];break;}
-				if (!existingMark) nextMarks.push({element:candidate.element,cssClass:cssClass});
-				else if (cssClass==='mobileBestBuyPendingHighlight') existingMark.cssClass=cssClass;
+				// Si el edificio recomienda otra cantidad, se señala únicamente ese selector.
+				// El edificio solo se contornea cuando el selector activo coincide con la cantidad recomendada.
+				var elementToMark=candidate.element;
 				if (candidate.bulk && candidate.bulk!==Game.buyBulk)
 				{
-					var bulkButton=document.getElementById('storeBulk'+candidate.bulk);
-					var bulkMark=null;
-					for (var q=0;q<nextMarks.length;q++) if (nextMarks[q].element===bulkButton) {bulkMark=nextMarks[q];break;}
-					if (bulkButton && !bulkMark) nextMarks.push({element:bulkButton,cssClass:cssClass});
-					else if (bulkMark && cssClass==='mobileBestBuyPendingHighlight') bulkMark.cssClass=cssClass;
+					elementToMark=document.getElementById('storeBulk'+candidate.bulk);
+					if (!elementToMark) return;
 				}
+				var existingMark=null;
+				for (var m=0;m<nextMarks.length;m++) if (nextMarks[m].element===elementToMark) {existingMark=nextMarks[m];break;}
+				if (!existingMark) nextMarks.push({element:elementToMark,cssClass:cssClass});
+				else if (cssClass==='mobileBestBuyPendingHighlight') existingMark.cssClass=cssClass;
 			}
 			addMark(bestAffordable,'mobileBestBuyHighlight');
 			addMark(bestPending,'mobileBestBuyPendingHighlight');
