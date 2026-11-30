@@ -3625,6 +3625,10 @@ STOP THE FANCY
 		{key:'combo',id:'mobileAutoCombo',label:'Combo de hechizo'}
 	];
 	var comboFrenzy=null;
+	var bestBuyEnabled=false;
+	var bestBuyLast=null;
+	var bestBuyBusy=false;
+	try{bestBuyEnabled=localStorage.getItem('CookieClickerMobileBestBuy')==='1';}catch(e){}
 
 	try
 	{
@@ -3658,6 +3662,7 @@ STOP THE FANCY
 		var hold=document.getElementById('mobileAutoModeHold');
 		var slider=document.getElementById('mobileAutoSpeed');
 		var value=document.getElementById('mobileAutoSpeedValue');
+		var bestBuyToggle=document.getElementById('mobileBestBuyToggle');
 		shimmerOptions.forEach(function(option)
 		{
 			var button=document.getElementById(option.id);
@@ -3674,6 +3679,11 @@ STOP THE FANCY
 		if (hold) hold.classList.toggle('focused',config.mode==='hold');
 		if (slider && document.activeElement!==slider) slider.value=config.speed;
 		if (value) value.textContent=config.speed+' clics por segundo';
+		if (bestBuyToggle)
+		{
+			bestBuyToggle.textContent='Mejor compra: '+(bestBuyEnabled?'ACTIVADA':'DESACTIVADA');
+			bestBuyToggle.classList.toggle('neato',bestBuyEnabled);
+		}
 	}
 
 	function addAutoClickerPanel(menu)
@@ -3697,6 +3707,7 @@ STOP THE FANCY
 						'<div style="font-size:10px;opacity:0.65;">Funcionan aunque el autoclicker de la galleta esté apagado. Ojo: las galletas de ira pueden dar efectos negativos.</div>'+
 						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileAutoCombo"></a></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Durante un Frenzy lanza Forzar la mano del destino (una vez, si hay magia). El hechizo puede fallar. Activa también Galletas doradas para recoger la que salga.</div>'+
+						'<div style="margin:14px 0px 4px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
 					'</div>'+
 				'</div>'+
 			'</div>';
@@ -3707,6 +3718,8 @@ STOP THE FANCY
 		var hold=document.getElementById('mobileAutoModeHold');
 		var toggle=document.getElementById('mobileAutoToggle');
 		var slider=document.getElementById('mobileAutoSpeed');
+		var bestBuyToggle=document.getElementById('mobileBestBuyToggle');
+		if (bestBuyToggle) bestBuyToggle.addEventListener('click',function(e){e.preventDefault();bestBuyEnabled=!bestBuyEnabled;try{localStorage.setItem('CookieClickerMobileBestBuy',bestBuyEnabled?'1':'0');}catch(err){};if(!bestBuyEnabled)clearBestBuyHighlight();refreshPanel();});
 		if (auto) auto.addEventListener('click',function(e){e.preventDefault();api.setMode('auto');});
 		if (hold) hold.addEventListener('click',function(e){e.preventDefault();api.setMode('hold');});
 		if (toggle) toggle.addEventListener('click',function(e){e.preventDefault();api.toggle();});
@@ -3717,6 +3730,117 @@ STOP THE FANCY
 			if (button) button.addEventListener('click',function(e){e.preventDefault();api.toggleShimmer(option.key);});
 		});
 		refreshPanel();
+	}
+
+
+	function clearBestBuyHighlight()
+	{
+		var highlighted=document.querySelectorAll('.mobileBestBuyHighlight');
+		for (var i=0;i<highlighted.length;i++) highlighted[i].classList.remove('mobileBestBuyHighlight');
+		bestBuyLast=null;
+	}
+
+	// Calcula el aumento real de CpS sin comprar nada ni conservar cambios de la simulación.
+	function measureBestBuyGain(change)
+	{
+		var fields=['cookiesPs','cookiesPsRaw','cookiesPsRawHighest','buildingCps','unbuffedCps','globalCpsMult','computedMouseCps','milkProgress','cpsSucked','recalculateGains'];
+		var saved={};
+		for (var i=0;i<fields.length;i++) saved[fields[i]]=Game[fields[i]];
+		var objectStats=[];
+		for (var j=0;j<Game.ObjectsById.length;j++)
+		{
+			var building=Game.ObjectsById[j];
+			objectStats.push({object:building,amount:building.amount,storedCps:building.storedCps,storedTotalCps:building.storedTotalCps});
+		}
+		var savedMaps={
+			cookiesPsByType:Game.cookiesPsByType,
+			cookiesMultByType:Game.cookiesMultByType,
+			effs:Game.effs
+		};
+		var savedWin=Game.Win;
+		var savedLumpCalc=Game.computeLumpTimes;
+		var before=Game.cookiesPs;
+		var after=before;
+		try
+		{
+			Game.Win=function(){};
+			if (typeof savedLumpCalc==='function') Game.computeLumpTimes=function(){};
+			change();
+			Game.CalculateGains();
+			after=Game.cookiesPs;
+		}
+		catch(e){after=before;}
+		finally
+		{
+			for (var k=0;k<objectStats.length;k++)
+			{
+				objectStats[k].object.amount=objectStats[k].amount;
+				objectStats[k].object.storedCps=objectStats[k].storedCps;
+				objectStats[k].object.storedTotalCps=objectStats[k].storedTotalCps;
+			}
+			try{Game.CalculateGains();}catch(e){}
+			Game.Win=savedWin;
+			if (typeof savedLumpCalc==='function') Game.computeLumpTimes=savedLumpCalc;
+			for (var f=0;f<fields.length;f++) Game[fields[f]]=saved[fields[f]];
+			Game.cookiesPsByType=savedMaps.cookiesPsByType;
+			Game.cookiesMultByType=savedMaps.cookiesMultByType;
+			Game.effs=savedMaps.effs;
+		}
+		return Math.max(0,after-before);
+	}
+
+	function bestBuyLoop()
+	{
+		if (bestBuyBusy) return;
+		if (!bestBuyEnabled || document.hidden || !window.Game || !Game.ready || Game.OnAscend || Game.buyMode!==1)
+		{
+			clearBestBuyHighlight();
+			return;
+		}
+		bestBuyBusy=true;
+		try
+		{
+			var best=null;
+			var bulk=Math.max(1,parseInt(Game.buyBulk,10)||1);
+			if (bulk>1000) bulk=1;
+
+			for (var i=0;i<Game.ObjectsById.length;i++)
+			{
+				var building=Game.ObjectsById[i];
+				if (!building || !building.l || building.l.classList.contains('locked')) continue;
+				var cost=building.getSumPrice(bulk);
+				if (!(cost>0) || cost>Game.cookies) continue;
+				var gain=measureBestBuyGain((function(target,amount){return function(){target.amount+=amount;};})(building,bulk));
+				if (!(gain>0)) continue;
+				var score=cost/gain;
+				if (!best || score<best.score) best={element:building.l,score:score};
+			}
+
+			for (var u=0;u<Game.UpgradesInStore.length;u++)
+			{
+				var upgrade=Game.UpgradesInStore[u];
+				var element=document.getElementById('upgrade'+u);
+				if (!upgrade || !element || upgrade.bought || upgrade.pool==='toggle' || upgrade.pool==='prestige' || upgrade.pool==='tech' || upgrade.priceLumps>0 || upgrade.isVaulted() || !upgrade.canBuy()) continue;
+				var upgradeCost=upgrade.getPrice();
+				if (!(upgradeCost>0) || upgradeCost>Game.cookies) continue;
+				var upgradeGain=measureBestBuyGain((function(target){return function(){target.bought=1;};})(upgrade));
+				if (!(upgradeGain>0)) continue;
+				var upgradeScore=upgradeCost/upgradeGain;
+				if (!best || upgradeScore<best.score) best={element:element,score:upgradeScore};
+			}
+
+			clearBestBuyHighlight();
+			if (best && best.element)
+			{
+				best.element.classList.add('mobileBestBuyHighlight');
+				bestBuyLast=best.element;
+			}
+		}
+		catch(e)
+		{
+			clearBestBuyHighlight();
+		}
+		finally{bestBuyBusy=false;}
 	}
 
 	function makeHeadingsCollapsible(menu)
@@ -3837,7 +3961,8 @@ STOP THE FANCY
 			'#bigCookie{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}'+
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
-			'.mobileAutoClickerBlock .option.focused{border-color:#9cf;color:#fff;box-shadow:0 0 5px rgba(100,180,255,.45);}';
+			'.mobileAutoClickerBlock .option.focused{border-color:#9cf;color:#fff;box-shadow:0 0 5px rgba(100,180,255,.45);}'+
+			'.mobileBestBuyHighlight{position:relative!important;z-index:5!important;outline:3px solid #39f!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(45,145,255,.95),0 0 18px rgba(45,145,255,.45)!important;border-radius:8px!important;}';
 		document.head.appendChild(style);
 	}
 
@@ -3876,6 +4001,7 @@ STOP THE FANCY
 	setInterval(shimmerLoop,250);
 	setInterval(comboLoop,500);
 	setInterval(bindHoldMode,500);
+	setInterval(bestBuyLoop,2500);
 })();
 </script>
 
