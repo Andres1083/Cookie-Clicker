@@ -3627,6 +3627,7 @@ STOP THE FANCY
 	var comboFrenzy=null;
 	var bestBuyEnabled=false;
 	var bestBuyLast=null;
+	var bestBuyHighlighted=[];
 	var bestBuyBusy=false;
 	try{bestBuyEnabled=localStorage.getItem('CookieClickerMobileBestBuy')==='1';}catch(e){}
 
@@ -3735,8 +3736,13 @@ STOP THE FANCY
 
 	function clearBestBuyHighlight()
 	{
-		var highlighted=document.querySelectorAll('.mobileBestBuyHighlight');
-		for (var i=0;i<highlighted.length;i++) highlighted[i].classList.remove('mobileBestBuyHighlight');
+		var highlighted=document.querySelectorAll('.mobileBestBuyHighlight,.mobileBestBuyPendingHighlight');
+		for (var i=0;i<highlighted.length;i++)
+		{
+			highlighted[i].classList.remove('mobileBestBuyHighlight');
+			highlighted[i].classList.remove('mobileBestBuyPendingHighlight');
+		}
+		bestBuyHighlighted=[];
 		bestBuyLast=null;
 	}
 
@@ -3846,19 +3852,36 @@ STOP THE FANCY
 				if (!(upgradeTotalGain>0)) continue;
 				consider({element:element,bulk:0,cost:upgradeCost,score:upgradeCost/upgradeTotalGain});
 			}
-			clearBestBuyHighlight();
 			var best=bestAffordable||bestPending;
+			var nextHighlighted=[];
+			var nextClass=null;
 			if (best && best.element)
 			{
-				var className=best.cost<=Game.cookies?'mobileBestBuyHighlight':'mobileBestBuyPendingHighlight';
-				best.element.classList.add(className);
-				bestBuyLast=best.element;
+				nextClass=best.cost<=Game.cookies?'mobileBestBuyHighlight':'mobileBestBuyPendingHighlight';
+				nextHighlighted.push(best.element);
 				if (best.bulk && best.bulk!==Game.buyBulk)
 				{
 					var bulkButton=document.getElementById('storeBulk'+best.bulk);
-					if (bulkButton) bulkButton.classList.add(className);
+					if (bulkButton) nextHighlighted.push(bulkButton);
 				}
 			}
+			// Conserva las clases mientras la recomendación no cambie; así no parpadea en cada actualización.
+			for (var h=0;h<bestBuyHighlighted.length;h++)
+			{
+				var previous=bestBuyHighlighted[h];
+				if (nextHighlighted.indexOf(previous)===-1 || !nextClass || (!previous.classList.contains(nextClass)))
+				{
+					previous.classList.remove('mobileBestBuyHighlight');
+					previous.classList.remove('mobileBestBuyPendingHighlight');
+				}
+			}
+			for (var n=0;n<nextHighlighted.length;n++)
+			{
+				nextHighlighted[n].classList.remove(nextClass==='mobileBestBuyHighlight'?'mobileBestBuyPendingHighlight':'mobileBestBuyHighlight');
+				nextHighlighted[n].classList.add(nextClass);
+			}
+			bestBuyHighlighted=nextHighlighted;
+			bestBuyLast=best&&best.element?best.element:null;
 		}
 		catch(e){clearBestBuyHighlight();}
 		finally{bestBuyBusy=false;}
