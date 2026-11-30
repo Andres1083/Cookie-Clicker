@@ -3761,6 +3761,7 @@ STOP THE FANCY
 		var savedLumpCalc=Game.computeLumpTimes;
 		var before=Game.cookiesPs;
 		var after=before;
+		var afterClick=Game.computedMouseCps||0;
 		try
 		{
 			Game.Win=function(){};
@@ -3768,6 +3769,7 @@ STOP THE FANCY
 			change();
 			Game.CalculateGains();
 			after=Game.cookiesPs;
+			afterClick=Game.computedMouseCps||0;
 		}
 		catch(e){after=before;}
 		finally
@@ -3788,7 +3790,7 @@ STOP THE FANCY
 			Game.effs=savedMaps.effs;
 		}
 		var cpsGain=Math.max(0,after-before);
-		var clickGain=Math.max(0,(Game.computedMouseCps||0)-(saved.computedMouseCps||0));
+		var clickGain=Math.max(0,afterClick-(saved.computedMouseCps||0));
 		return {cps:cpsGain,click:clickGain};
 	}
 
