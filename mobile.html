@@ -3595,7 +3595,7 @@ STOP THE FANCY
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3621,8 +3621,10 @@ STOP THE FANCY
 	var shimmerOptions=[
 		{key:'golden',id:'mobileAutoGolden',label:'Galletas doradas'},
 		{key:'wrath',id:'mobileAutoWrath',label:'Galletas de ira'},
-		{key:'reindeer',id:'mobileAutoReindeer',label:'Renos'}
+		{key:'reindeer',id:'mobileAutoReindeer',label:'Renos'},
+		{key:'combo',id:'mobileAutoCombo',label:'Combo de hechizo'}
 	];
+	var comboFrenzy=null;
 
 	try
 	{
@@ -3636,6 +3638,7 @@ STOP THE FANCY
 				config.golden=!!parsed.golden;
 				config.wrath=!!parsed.wrath;
 				config.reindeer=!!parsed.reindeer;
+				config.combo=!!parsed.combo;
 				config.mode=parsed.mode==='hold'?'hold':'auto';
 				config.speed=Math.max(1,Math.min(50,parseInt(parsed.speed,10)||10));
 			}
@@ -3690,8 +3693,10 @@ STOP THE FANCY
 						'<div id="mobileAutoSpeedValue" style="font-size:11px;margin-top:3px;">'+config.speed+' clics por segundo</div>'+
 						'<div style="font-size:10px;opacity:0.65;margin-top:7px;">El modo automático funciona sin tocar la galleta. En mantener pulsado, debes dejar el dedo sobre ella.</div>'+
 						'<div style="margin:12px 0px 4px;font-size:12px;opacity:0.8;">Recoger automáticamente</div>'+
-						shimmerOptions.map(function(option){return '<div style="margin:4px 0px;"><a class="option smallFancyButton" id="'+option.id+'"></a></div>';}).join('')+
+						shimmerOptions.slice(0,3).map(function(option){return '<div style="margin:4px 0px;"><a class="option smallFancyButton" id="'+option.id+'"></a></div>';}).join('')+
 						'<div style="font-size:10px;opacity:0.65;">Funcionan aunque el autoclicker de la galleta esté apagado. Ojo: las galletas de ira pueden dar efectos negativos.</div>'+
+						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileAutoCombo"></a></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Durante un Frenzy lanza Forzar la mano del destino (una vez, si hay magia). El hechizo puede fallar. Activa también Galletas doradas para recoger la que salga.</div>'+
 					'</div>'+
 				'</div>'+
 			'</div>';
@@ -3804,6 +3809,23 @@ STOP THE FANCY
 		}
 	}
 
+	function comboLoop()
+	{
+		if (!config.combo || document.hidden || !window.Game || !Game.ready || Game.OnAscend) return;
+		var tower=Game.Objects['Wizard tower'];
+		if (!tower || !tower.minigameLoaded) return;
+		var frenzy=null;
+		for (var name in Game.buffs)
+		{
+			if (Game.buffs[name].type && Game.buffs[name].type.name==='frenzy') frenzy=Game.buffs[name];
+		}
+		// Una vez por Frenzy, con tiempo de sobra y sin otra galleta dorada en pantalla
+		// (cada una aumenta la probabilidad de que el hechizo falle).
+		if (!frenzy || frenzy===comboFrenzy || frenzy.time<Game.fps*15 || Game.shimmerTypes['golden'].n>0) return;
+		var grimoire=tower.minigame;
+		if (grimoire.castSpell(grimoire.spells['hand of fate'])) comboFrenzy=frenzy;
+	}
+
 	function installStyles()
 	{
 		if (document.getElementById('mobileAutoClickerStyles')) return;
@@ -3852,6 +3874,7 @@ STOP THE FANCY
 
 	setInterval(clickLoop,10);
 	setInterval(shimmerLoop,250);
+	setInterval(comboLoop,500);
 	setInterval(bindHoldMode,500);
 })();
 </script>
