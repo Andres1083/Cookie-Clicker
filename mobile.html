@@ -3902,11 +3902,17 @@ STOP THE FANCY
 			function addMark(candidate,cssClass)
 			{
 				if (!candidate || !candidate.element) return;
-				if (!nextMarks.some(function(mark){return mark.element===candidate.element;})) nextMarks.push({element:candidate.element,cssClass:cssClass});
+				var existingMark=null;
+				for (var m=0;m<nextMarks.length;m++) if (nextMarks[m].element===candidate.element) {existingMark=nextMarks[m];break;}
+				if (!existingMark) nextMarks.push({element:candidate.element,cssClass:cssClass});
+				else if (cssClass==='mobileBestBuyPendingHighlight') existingMark.cssClass=cssClass;
 				if (candidate.bulk && candidate.bulk!==Game.buyBulk)
 				{
 					var bulkButton=document.getElementById('storeBulk'+candidate.bulk);
-					if (bulkButton && !nextMarks.some(function(mark){return mark.element===bulkButton;})) nextMarks.push({element:bulkButton,cssClass:cssClass});
+					var bulkMark=null;
+					for (var q=0;q<nextMarks.length;q++) if (nextMarks[q].element===bulkButton) {bulkMark=nextMarks[q];break;}
+					if (bulkButton && !bulkMark) nextMarks.push({element:bulkButton,cssClass:cssClass});
+					else if (bulkMark && cssClass==='mobileBestBuyPendingHighlight') bulkMark.cssClass=cssClass;
 				}
 			}
 			addMark(bestAffordable,'mobileBestBuyHighlight');
