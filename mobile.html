@@ -3896,34 +3896,41 @@ STOP THE FANCY
 					}
 				}
 			}
-			var nextHighlighted=[];
-			var nextClass=null;
-			if (best && best.element)
+			// Muestra simultáneamente la mejor opción asequible (azul) y la mejor pendiente (morada).
+			// Esto evita que las mejoras moradas desaparezcan cuando también hay una compra azul.
+			var nextMarks=[];
+			function addMark(candidate,cssClass)
 			{
-				nextClass=best.cost<=Game.cookies?'mobileBestBuyHighlight':'mobileBestBuyPendingHighlight';
-				nextHighlighted.push(best.element);
-				if (best.bulk && best.bulk!==Game.buyBulk)
+				if (!candidate || !candidate.element) return;
+				if (!nextMarks.some(function(mark){return mark.element===candidate.element;})) nextMarks.push({element:candidate.element,cssClass:cssClass});
+				if (candidate.bulk && candidate.bulk!==Game.buyBulk)
 				{
-					var bulkButton=document.getElementById('storeBulk'+best.bulk);
-					if (bulkButton) nextHighlighted.push(bulkButton);
+					var bulkButton=document.getElementById('storeBulk'+candidate.bulk);
+					if (bulkButton && !nextMarks.some(function(mark){return mark.element===bulkButton;})) nextMarks.push({element:bulkButton,cssClass:cssClass});
 				}
 			}
-			// Conserva las clases mientras la recomendación no cambie; así no parpadea en cada actualización.
+			addMark(bestAffordable,'mobileBestBuyHighlight');
+			addMark(bestPending,'mobileBestBuyPendingHighlight');
 			for (var h=0;h<bestBuyHighlighted.length;h++)
 			{
 				var previous=bestBuyHighlighted[h];
-				if (nextHighlighted.indexOf(previous)===-1 || !nextClass || (!previous.classList.contains(nextClass)))
+				if (!nextMarks.some(function(mark){return mark.element===previous;}))
 				{
 					previous.classList.remove('mobileBestBuyHighlight');
 					previous.classList.remove('mobileBestBuyPendingHighlight');
 				}
 			}
-			for (var n=0;n<nextHighlighted.length;n++)
+			for (var n=0;n<nextMarks.length;n++)
 			{
-				nextHighlighted[n].classList.remove(nextClass==='mobileBestBuyHighlight'?'mobileBestBuyPendingHighlight':'mobileBestBuyHighlight');
-				nextHighlighted[n].classList.add(nextClass);
+				var mark=nextMarks[n];
+				var otherClass=mark.cssClass==='mobileBestBuyHighlight'?'mobileBestBuyPendingHighlight':'mobileBestBuyHighlight';
+				if (!mark.element.classList.contains(mark.cssClass))
+				{
+					mark.element.classList.remove(otherClass);
+					mark.element.classList.add(mark.cssClass);
+				}
 			}
-			bestBuyHighlighted=nextHighlighted;
+			bestBuyHighlighted=nextMarks.map(function(mark){return mark.element;});
 			bestBuyLast=best&&best.element?best.element:null;
 		}
 		catch(e){clearBestBuyHighlight();}
