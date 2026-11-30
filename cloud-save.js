@@ -10,6 +10,7 @@
   var session = null;
   var syncBusy = false;
   var initialSyncFor = '';
+  var postponedFor = '';
   var uploadTimer = 0;
   var gameHooked = false;
   var ui = {};
@@ -58,7 +59,21 @@
       '#ccCloudPanel input{display:block;box-sizing:border-box;width:100%;margin:7px 0;padding:9px;border:1px solid #666;border-radius:5px;background:#090909;color:#fff;font:14px Tahoma,Arial;}' +
       '#ccCloudPanel button{margin:4px 4px 4px 0;padding:8px 10px;border:1px solid #888;border-radius:5px;background:#292929;color:#fff;font:12px Tahoma,Arial;}' +
       '#ccCloudPanel button:active{background:#444;}' +
-      '#ccCloudStatus{min-height:18px;overflow-wrap:anywhere;}';
+      '#ccCloudStatus{min-height:18px;overflow-wrap:anywhere;}' +
+      '#ccSaveChoice{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483002;display:flex;padding:12px;box-sizing:border-box;background:rgba(0,0,0,.78);font-family:Merriweather,Georgia,serif;text-align:center;}' +
+      '#ccSaveChoice .ccBox{position:relative;margin:auto;width:100%;max-width:560px;max-height:100%;overflow:auto;box-sizing:border-box;padding:14px 12px;line-height:1.35;}' +
+      '#ccSaveChoice h3{margin:0 0 6px;font-size:19px;color:#fff;text-shadow:0 0 6px rgba(255,255,200,.5),0 2px 4px #000;}' +
+      '#ccSaveChoice p{margin:0 0 10px;font-size:12px;}' +
+      '#ccSaveChoice .ccCards{display:flex;flex-wrap:wrap;gap:10px;}' +
+      '#ccSaveChoice .ccCard{flex:1 1 220px;box-sizing:border-box;padding:9px 10px;border:1px solid;border-color:#ece2b6 #875526 #733726 #dfbc9a;border-radius:4px;background:rgba(0,0,0,.45);box-shadow:0 0 6px #000 inset;}' +
+      '#ccSaveChoice .ccCardTitle{font-size:15px;font-weight:bold;color:#fff;}' +
+      '#ccSaveChoice .ccBest{display:inline-block;margin-top:3px;padding:1px 8px;border:1px solid #6f6;border-radius:8px;font-size:11px;color:#6f6;}' +
+      '#ccSaveChoice .ccBig{margin-top:4px;font-size:18px;font-weight:bold;color:#fff;}' +
+      '#ccSaveChoice .ccSmall{font-size:11px;color:#999;}' +
+      '#ccSaveChoice .ccRow{display:flex;justify-content:space-between;gap:8px;margin-top:3px;font-size:11px;text-align:left;}' +
+      '#ccSaveChoice .ccRow b{color:#fff;text-align:right;}' +
+      '#ccSaveChoice a.option{display:block;margin:9px 0 0;padding:10px;font-size:15px;font-weight:bold;font-variant:small-caps;color:#fff;}' +
+      '#ccSaveChoice a.ccLater{display:inline-block;margin:10px 0 5px;padding:7px 14px;font-size:13px;}';
     document.head.appendChild(style);
 
     var open = document.createElement('button');
@@ -191,6 +206,7 @@
       session = null;
       cloudIndicator('offline');
       initialSyncFor = '';
+      postponedFor = '';
       setSignedIn(null);
       status('Sesión cerrada. Tu partida local sigue guardada en este dispositivo.');
     } catch (error) { status(error.message || 'No se pudo cerrar sesión.', true); }
@@ -203,8 +219,6 @@
       return { save_data: stored, save_time: saveTimestamp(stored) };
     } catch (e) { return null; }
   }
-
-  function localSaveExists() { return !!localStoredSave(); }
 
   function saveTimestamp(save) {
     try {
@@ -226,7 +240,9 @@
 
   async function uploadCurrentSave() {
     if (!session || !session.user || !client) return;
-    var snapshot = currentSave();
+    // Se sube la misma copia guardada en el dispositivo. Generar otra daría una hora
+    // posterior y la nube parecería "más reciente" en el siguiente inicio.
+    var snapshot = localStoredSave() || currentSave();
     if (!snapshot) return;
     var result = await client.from(TABLE).upsert({
       user_id: session.user.id,
@@ -235,6 +251,108 @@
       updated_at: new Date().toISOString()
     }, { onConflict: 'user_id' });
     if (result.error) throw result.error;
+  }
+
+  async function fetchCloudRow(userId) {
+    var result = await client.from(TABLE).select('save_data,save_time,updated_at').eq('user_id', userId).maybeSingle();
+    if (result.error) throw result.error;
+    return result.data;
+  }
+
+  // Datos de una partida para compararla. "total" son las galletas horneadas en toda
+  // la historia (incluye ascensiones anteriores), así que mide el progreso real.
+  function describeSave(save) {
+    try {
+      var parts = b64_to_utf8(unescape(save).split('!END!')[0]).split('|');
+      var run = parts[2].split(';');
+      var stats = parts[4].split(';');
+      var earned = parseFloat(stats[1]);
+      if (!isFinite(earned)) return null;
+      return {
+        started: run[1],
+        time: parseInt(run[2], 10) || 0,
+        cookies: parseFloat(stats[0]) || 0,
+        total: earned + (parseFloat(stats[8]) || 0),
+        ascensions: parseInt(stats[14], 10) || 0
+      };
+    } catch (e) { return null; }
+  }
+
+  // 'upload': la del dispositivo puede reemplazar la nube sin perder nada.
+  // 'same': son prácticamente la misma; no se toca ninguna.
+  // 'ask': hay que preguntar.
+  function compareSaves(local, cloud) {
+    if (local.time >= cloud.time && local.total >= cloud.total) return 'upload';
+    var sameRun = local.started === cloud.started;
+    // Las versiones anteriores subían una copia tomada unos segundos después.
+    if (sameRun && Math.abs(cloud.time - local.time) <= 15000 && cloud.total <= local.total * 1.01) return 'same';
+    if (sameRun && cloud.total === local.total && cloud.cookies === local.cookies) return 'same';
+    return 'ask';
+  }
+
+  function formatCookies(value) {
+    return typeof window.Beautify === 'function' ? window.Beautify(value) : Math.floor(value).toLocaleString('es');
+  }
+
+  function formatDate(time) {
+    if (!time) return 'sin fecha';
+    return new Date(time).toLocaleString('es', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+  }
+
+  // Ventana con el estilo del juego. Devuelve 'local', 'cloud' o 'later'.
+  function askWhichSave(local, cloud) {
+    return new Promise(function (resolve) {
+      var overlay = document.createElement('div');
+      overlay.id = 'ccSaveChoice';
+
+      function card(key, title, info, other) {
+        return '<div class="ccCard">' +
+          '<div class="ccCardTitle">' + title + '</div>' +
+          (info.total > other.total ? '<div class="ccBest">Más avanzada</div>' : '') +
+          '<div class="ccBig">' + formatCookies(info.cookies) + '</div>' +
+          '<div class="ccSmall">galletas</div>' +
+          '<div class="ccRow"><span>Horneadas en total</span><b>' + formatCookies(info.total) + '</b></div>' +
+          '<div class="ccRow"><span>Ascensiones</span><b>' + info.ascensions + '</b></div>' +
+          '<div class="ccRow"><span>Guardada</span><b>' + formatDate(info.time) + '</b></div>' +
+          '<a href="#" class="option ccPick" data-choice="' + key + '">Usar esta</a>' +
+        '</div>';
+      }
+
+      overlay.innerHTML =
+        '<div class="framed ccBox" role="dialog" aria-modal="true" aria-labelledby="ccSaveChoiceTitle">' +
+          '<h3 id="ccSaveChoiceTitle">¿Qué partida quieres usar?</h3>' +
+          '<p>La nube y este dispositivo no coinciden. La que no elijas se reemplazará.</p>' +
+          '<div class="ccCards">' +
+            card('local', 'Este dispositivo', local, cloud) +
+            card('cloud', 'Nube', cloud, local) +
+          '</div>' +
+          '<a href="#" class="option ccLater" data-choice="later">Decidir después</a>' +
+          '<div class="ccSmall">Así no se reemplaza ninguna y la nube queda en pausa.</div>' +
+        '</div>';
+
+      var confirming = null;
+      overlay.addEventListener('click', function (event) {
+        var button = event.target.closest ? event.target.closest('[data-choice]') : null;
+        if (!button) return;
+        event.preventDefault();
+        var choice = button.getAttribute('data-choice');
+        var chosen = choice === 'local' ? local : cloud;
+        var other = choice === 'local' ? cloud : local;
+        if (typeof window.PlaySound === 'function') window.PlaySound('snd/tick.mp3');
+        // Elegir la de menor progreso pide un segundo toque.
+        if (choice !== 'later' && chosen.total < other.total && confirming !== button) {
+          if (confirming) confirming.textContent = 'Usar esta';
+          confirming = button;
+          button.textContent = 'Tiene menos progreso. Toca otra vez';
+          return;
+        }
+        overlay.remove();
+        resolve(choice);
+      });
+
+      showPanel(false);
+      document.body.appendChild(overlay);
+    });
   }
 
   async function restoreCloudSave(row) {
@@ -248,21 +366,18 @@
   async function syncInitial(manual) {
     if (!session || !session.user || !window.Game || !Game.ready || syncBusy) return;
     var userId = session.user.id;
-    if (!manual && initialSyncFor === userId) return;
+    if (!manual && (initialSyncFor === userId || postponedFor === userId)) return;
+    postponedFor = '';
+    clearTimeout(uploadTimer);
     syncBusy = true;
     try {
       cloudIndicator('syncing');
       status('Revisando la partida de tu cuenta…');
-      var result = await client.from(TABLE).select('save_data,save_time,updated_at').eq('user_id', userId).maybeSingle();
-      if (result.error) throw result.error;
-
-      var row = result.data;
-      var storedLocal = localStoredSave();
-      var hasLocal = !!storedLocal;
-      var local = storedLocal || currentSave();
+      var row = await fetchCloudRow(userId);
+      var local = localStoredSave();
 
       if (!row) {
-        if (hasLocal && local) {
+        if (local) {
           await uploadCurrentSave();
           status('Tu partida de este dispositivo se guardó en la nube.');
         } else {
@@ -270,23 +385,37 @@
           await uploadCurrentSave();
           status('Cuenta lista. Tu partida nueva ya está respaldada en la nube.');
         }
-      } else if (!hasLocal) {
+      } else if (!local) {
         await restoreCloudSave(row);
         status('Partida descargada de la nube en este dispositivo.');
-      } else if (local && Number(row.save_time || 0) > Number(local.save_time || 0)) {
-        var replace = window.confirm('La partida de la nube es más reciente que la de este dispositivo. ¿Quieres cargar la de la nube?');
-        if (replace) {
-          await restoreCloudSave(row);
-          status('Partida de la nube cargada y guardada en este dispositivo.');
-        } else {
-          await uploadCurrentSave();
-          status('Se conservó la partida de este dispositivo y se subió a la nube.');
-        }
-      } else if (local && Number(local.save_time || 0) > Number(row.save_time || 0)) {
-        await uploadCurrentSave();
-        status('Tu partida de este dispositivo era más reciente y se actualizó la nube.');
       } else {
-        status('Tu partida ya está sincronizada.');
+        var localInfo = describeSave(local.save_data);
+        var cloudInfo = describeSave(row.save_data);
+        if (!localInfo || !cloudInfo) throw new Error('No se pudo leer una de las partidas, así que no se cambió ninguna.');
+        var action = compareSaves(localInfo, cloudInfo);
+        if (action === 'upload') {
+          await uploadCurrentSave();
+          status('Tu partida ya está sincronizada.');
+        } else if (action === 'same') {
+          status('Tu partida ya está sincronizada.');
+        } else {
+          cloudIndicator('pending');
+          var choice = await askWhichSave(localInfo, cloudInfo);
+          if (!session || !session.user || session.user.id !== userId) return;
+          if (choice === 'later') {
+            postponedFor = userId;
+            initialSyncFor = '';
+            status('Sincronización en pausa. Toca «Sincronizar ahora» para elegir.');
+            return;
+          }
+          if (choice === 'cloud') {
+            await restoreCloudSave(row);
+            status('Partida de la nube cargada y guardada en este dispositivo.');
+          } else {
+            await uploadCurrentSave();
+            status('Se conservó la partida de este dispositivo y se subió a la nube.');
+          }
+        }
       }
       initialSyncFor = userId;
       cloudIndicator('saved');
@@ -301,17 +430,43 @@
   function queueUpload() {
     if (!session || !session.user || syncBusy) return;
     clearTimeout(uploadTimer);
-    uploadTimer = setTimeout(async function () {
-      try {
-        cloudIndicator('syncing');
-        await uploadCurrentSave();
+    uploadTimer = setTimeout(autoUpload, 1800);
+  }
+
+  async function autoUpload() {
+    if (!session || !session.user || syncBusy) return;
+    var userId = session.user.id;
+    if (postponedFor === userId) return;
+    // Nunca subir antes de haber comparado con la nube.
+    if (initialSyncFor !== userId) return syncInitial(false);
+    var conflict = false;
+    syncBusy = true;
+    try {
+      cloudIndicator('syncing');
+      // Otro dispositivo pudo guardar algo más avanzado desde la última vez.
+      var row = await fetchCloudRow(userId);
+      var local = localStoredSave() || currentSave();
+      var action = 'upload';
+      if (row && local) {
+        var localInfo = describeSave(local.save_data);
+        var cloudInfo = describeSave(row.save_data);
+        if (!localInfo || !cloudInfo) throw new Error('No se pudo leer una de las partidas.');
+        action = compareSaves(localInfo, cloudInfo);
+      }
+      if (action === 'ask') {
+        conflict = true;
+      } else {
+        if (action === 'upload') await uploadCurrentSave();
         cloudIndicator('saved');
         status('Guardado en la nube actualizado.');
-      } catch (error) {
-        cloudIndicator('error');
-        status('No se pudo actualizar la nube: ' + (error.message || 'error de conexión') + '. El guardado local sigue activo.', true);
       }
-    }, 1800);
+    } catch (error) {
+      cloudIndicator('error');
+      status('No se pudo actualizar la nube: ' + (error.message || 'error de conexión') + '. El guardado local sigue activo.', true);
+    } finally {
+      syncBusy = false;
+    }
+    if (conflict) await syncInitial(true);
   }
 
   function installGameHook() {
@@ -353,6 +508,7 @@
         setTimeout(function () { syncInitial(false); }, 0);
       } else {
         initialSyncFor = '';
+        postponedFor = '';
         cloudIndicator('offline');
         if (event === 'SIGNED_OUT') status('Sesión cerrada. Tu partida local sigue guardada.');
       }
