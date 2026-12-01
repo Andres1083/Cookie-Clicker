@@ -3649,6 +3649,7 @@ if ('serviceWorker' in navigator)
 	var bestBuyEnabled=false;
 	var bestBuyAutoUpgrade=false;
 	var bestBuyMarks=[];
+	var bestBuyClickPower=0;
 	var bestBuyAutoTarget=null;
 	var bestBuyBusy=false;
 	try
@@ -3767,6 +3768,23 @@ if ('serviceWorker' in navigator)
 
 	// Las marcas van en un atributo data-*: el juego reescribe className en los
 	// edificios varias veces por segundo y vuelve a crear los iconos de mejoras.
+	// Tiempo que falta para pagar la recomendación morada, con la producción sin efectos temporales.
+	// Los clics solo cuentan si el autoclicker está haciendo clic ahora mismo.
+	function bestBuyTimeLeft(cost)
+	{
+		var missing=cost-Game.cookies;
+		if (missing<=0) return '¡Ya!';
+		var clicking=config.enabled&&(config.mode==='auto'||held);
+		var perSecond=Game.unbuffedCps*(1-Game.cpsSucked)+(clicking?config.speed*bestBuyClickPower:0);
+		if (!(perSecond>0)) return '--';
+		var seconds=Math.ceil(missing/perSecond);
+		if (seconds<60) return seconds+'s';
+		if (seconds<3600) return Math.floor(seconds/60)+'m '+(seconds%60)+'s';
+		if (seconds<86400) return Math.floor(seconds/3600)+'h '+Math.floor(seconds%3600/60)+'m';
+		if (seconds<86400*1000) return Math.floor(seconds/86400)+'d '+Math.floor(seconds%86400/3600)+'h';
+		return '+999d';
+	}
+
 	function applyBestBuyMarks()
 	{
 		var wanted=[];
@@ -3780,16 +3798,23 @@ if ('serviceWorker' in navigator)
 				id=index>=0&&!mark.upgrade.bought?'upgrade'+index:'';
 			}
 			var element=id?document.getElementById(id):null;
-			if (element) wanted.push({element:element,color:mark.color});
+			if (element) wanted.push({element:element,color:mark.color,time:mark.color==='purple'?bestBuyTimeLeft(mark.cost()):''});
 		}
 		var marked=document.querySelectorAll('[data-bestbuy]');
 		for (var m=0;m<marked.length;m++)
 		{
-			if (!wanted.some(function(item){return item.element===marked[m];})) marked[m].removeAttribute('data-bestbuy');
+			if (!wanted.some(function(item){return item.element===marked[m];}))
+			{
+				marked[m].removeAttribute('data-bestbuy');
+				marked[m].removeAttribute('data-bestbuytime');
+			}
 		}
 		for (var w=0;w<wanted.length;w++)
 		{
 			if (wanted[w].element.getAttribute('data-bestbuy')!==wanted[w].color) wanted[w].element.setAttribute('data-bestbuy',wanted[w].color);
+			var timed=wanted[w].element;
+			if (!wanted[w].time) timed.removeAttribute('data-bestbuytime');
+			else if (timed.getAttribute('data-bestbuytime')!==wanted[w].time) timed.setAttribute('data-bestbuytime',wanted[w].time);
 		}
 	}
 
@@ -3872,6 +3897,7 @@ if ('serviceWorker' in navigator)
 			var base=simulateBestBuy(function(){});
 			if (!base) throw new Error('sin cálculo base');
 			var production=base.cps+base.click*clicksPerSecond;
+			bestBuyClickPower=base.click;
 			function gainOf(change,rollback)
 			{
 				var result=simulateBestBuy(change,rollback);
@@ -3960,7 +3986,10 @@ if ('serviceWorker' in navigator)
 				if (!candidate || !candidate.element) return;
 				// Si el edificio recomienda otra cantidad, se señala únicamente ese selector.
 				// El edificio solo se contornea cuando el selector activo coincide con la cantidad recomendada.
-				var mark={id:candidate.element.id,upgrade:candidate.upgrade||null,color:color};
+				var mark={id:candidate.element.id,upgrade:candidate.upgrade||null,color:color,cost:function()
+				{
+					return candidate.upgrade?candidate.upgrade.getPrice():candidate.building.getSumPrice(candidate.bulk);
+				}};
 				if (candidate.bulk && candidate.bulk!==Game.buyBulk) mark.id='storeBulk'+candidate.bulk;
 				for (var m=0;m<nextMarks.length;m++)
 				{
@@ -4095,7 +4124,10 @@ if ('serviceWorker' in navigator)
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
 			'.mobileAutoClickerBlock .option.focused{border-color:#9cf;color:#fff;box-shadow:0 0 5px rgba(100,180,255,.45);}'+
-			'[data-bestbuy="blue"]{position:relative!important;z-index:5!important;outline:3px solid #39f!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(45,145,255,.95),0 0 18px rgba(45,145,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}'+' [data-bestbuy="purple"]{position:relative!important;z-index:5!important;outline:3px solid #b45cff!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(180,92,255,.95),0 0 18px rgba(180,92,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}';
+			'[data-bestbuy="blue"]{position:relative!important;z-index:5!important;outline:3px solid #39f!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(45,145,255,.95),0 0 18px rgba(45,145,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}'+' [data-bestbuy="purple"]{position:relative!important;z-index:5!important;outline:3px solid #b45cff!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(180,92,255,.95),0 0 18px rgba(180,92,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}'+
+			'.product[data-bestbuytime]::before{content:attr(data-bestbuytime);position:absolute;z-index:20;pointer-events:none;white-space:nowrap;padding:1px 4px;border:1px solid #b45cff;border-radius:6px;background:rgba(25,0,40,.92);color:#fff;font:bold 10px/13px Tahoma,Arial,sans-serif;text-shadow:none;right:4px;top:4px;font-size:22px;line-height:28px;padding:1px 9px;}'+
+			'.crate[data-bestbuytime]::after{content:attr(data-bestbuytime);position:absolute;z-index:20;pointer-events:none;white-space:nowrap;padding:1px 4px;border:1px solid #b45cff;border-radius:6px;background:rgba(25,0,40,.92);color:#fff;font:bold 10px/13px Tahoma,Arial,sans-serif;text-shadow:none;left:50%;bottom:0px;transform:translateX(-50%);font-size:14px;line-height:17px;}'+
+			'.storePreButton[data-bestbuytime]::after{content:attr(data-bestbuytime);position:absolute;z-index:20;pointer-events:none;white-space:nowrap;padding:1px 4px;border:1px solid #b45cff;border-radius:6px;background:rgba(25,0,40,.92);color:#fff;font:bold 10px/13px Tahoma,Arial,sans-serif;text-shadow:none;left:50%;bottom:100%;transform:translateX(-50%);font-size:18px;line-height:22px;}';
 		document.head.appendChild(style);
 	}
 
@@ -4135,6 +4167,7 @@ if ('serviceWorker' in navigator)
 	setInterval(comboLoop,500);
 	setInterval(bindHoldMode,500);
 	setInterval(bestBuyLoop,2500);
+	setInterval(function(){if (bestBuyMarks.length) applyBestBuyMarks();},500);
 	var rebuildTimer=setInterval(function()
 	{
 		if (!window.Game || !Game.ready || !Game.RebuildUpgrades) return;
