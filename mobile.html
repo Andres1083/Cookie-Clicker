@@ -3625,7 +3625,7 @@ if ('serviceWorker' in navigator)
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,comboClick:false,godzamok:false,godBuilding:'Farm',godAmount:10};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3656,6 +3656,7 @@ if ('serviceWorker' in navigator)
 	];
 	var comboFrenzy=null;
 	var godBuff=null;
+	var godPlanned=null;
 	var godNote='';
 	// Venta pendiente de recomprar; se guarda por si el juego se cierra en pleno combo.
 	var godPending=null;
@@ -3702,8 +3703,12 @@ if ('serviceWorker' in navigator)
 				config.legacyAuto=!!parsed.legacyAuto;
 				config.comboClick=!!parsed.comboClick;
 				config.godzamok=!!parsed.godzamok;
-				if (typeof parsed.godBuilding==='string') config.godBuilding=parsed.godBuilding;
-				if (parsed.godAmount>=0) config.godAmount=parseInt(parsed.godAmount,10)||0;
+				// Las configuraciones anteriores pasan a automático.
+				if (parsed.godVersion===2)
+				{
+					if (typeof parsed.godBuilding==='string') config.godBuilding=parsed.godBuilding;
+					if (parsed.godAmount>=-1) config.godAmount=parseInt(parsed.godAmount,10);
+				}
 				config.mode=parsed.mode==='hold'?'hold':'auto';
 				config.speed=Math.max(1,Math.min(50,parseInt(parsed.speed,10)||10));
 			}
@@ -3814,12 +3819,13 @@ if ('serviceWorker' in navigator)
 						'<div style="font-size:10px;opacity:0.65;">Durante Click Frenzy o Dragonflight hace clic al máximo, aunque el autoclicker esté apagado.</div>'+
 						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileGodToggle"></a></div>'+
 						'<div style="margin:6px 0px;font-size:12px;">Vender <select id="mobileGodAmount" class="mobileModSelect">'+
-							[10,50,100,200,0].map(function(n){return '<option value="'+n+'">'+(n||'Todos menos 1')+'</option>';}).join('')+
+							[-1,10,50,100,200,0].map(function(n){return '<option value="'+n+'">'+(n<0?'Automático':n||'Todos menos 1')+'</option>';}).join('')+
 						'</select> de <select id="mobileGodBuilding" class="mobileModSelect">'+
+							'<option value="auto">Automático</option>'+
 							Game.ObjectsById.filter(function(b){return ['Wizard tower','Temple','Bank'].indexOf(b.name)<0;}).map(function(b){return '<option value="'+b.name+'">'+b.dname+'</option>';}).join('')+
 						'</select></div>'+
 						'<div id="mobileGodStatus" style="font-size:11px;margin:4px 0px;"></div>'+
-						'<div style="font-size:10px;opacity:0.65;">Vende al empezar el combo y recompra al terminar Devastation (10 s). Recomprar cuesta más de lo que te devuelve. No vende si dejaría incompleta la reserva elegida en Mejor compra.</div>'+
+						'<div style="font-size:10px;opacity:0.65;">Vende al empezar el combo y recompra al terminar Devastation (10 s). Recomprar cuesta más de lo que te devuelve: en Automático solo vende si los clics extra estimados superan ese costo y la producción perdida con un margen del 20%. No vende si dejaría incompleta la reserva elegida en Mejor compra.</div>'+
 						'</div></div>'+
 						modSectionStart('legacy','Legado (renacer)')+
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileLegacyAlert"></a></div>'+
@@ -3870,7 +3876,7 @@ if ('serviceWorker' in navigator)
 			var select=document.getElementById(pair[0]);
 			if (!select) return;
 			select.value=config[pair[1]];
-			select.addEventListener('change',function(){config[pair[1]]=pair[1]==='godAmount'?parseInt(this.value,10)||0:this.value;godNote='';saveConfig();updateGodStatus();});
+			select.addEventListener('change',function(){config[pair[1]]=pair[1]==='godAmount'?parseInt(this.value,10):this.value;godNote='';saveConfig();updateGodStatus();});
 		});
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.addEventListener('click',function(e){e.preventDefault();bestBuyReserve=(bestBuyReserve+1)%bestBuyReserves.length;try{localStorage.setItem('CookieClickerMobileBestBuyReserve',bestBuyReserve);}catch(err){}refreshPanel();});
@@ -3950,7 +3956,7 @@ if ('serviceWorker' in navigator)
 
 	// Calcula el aumento real de CpS sin comprar nada ni conservar cambios de la simulación.
 	// Los efectos temporales (Frenzy, Click frenzy...) se ignoran para no distorsionar el resultado.
-	function simulateBestBuy(change,rollback)
+	function simulateBestBuy(change,rollback,keepBuffs)
 	{
 		var fields=['cookiesPs','cookiesPsRaw','cookiesPsRawHighest','buildingCps','unbuffedCps','globalCpsMult','computedMouseCps','milkProgress','cpsSucked','recalculateGains'];
 		var saved={};
@@ -3972,7 +3978,7 @@ if ('serviceWorker' in navigator)
 		var result=null;
 		try
 		{
-			Game.buffs={};
+			if (!keepBuffs) Game.buffs={};
 			Game.Win=function(){};
 			if (typeof savedLumpCalc==='function') Game.computeLumpTimes=function(){};
 			change();
@@ -4256,6 +4262,51 @@ if ('serviceWorker' in navigator)
 		status.textContent=text;
 	}
 
+	// Estima qué venta deja más ganancia en este combo: clics extra por Devastation,
+	// menos lo que cuesta recomprar y la producción que se pierde mientras tanto.
+	function planGodSale(buff)
+	{
+		var base=simulateBestBuy(function(){},null,true);
+		if (!base) return null;
+		var perBuilding=[0.01,0.005,0.0025][Game.hasGod('ruin')-1];
+		var seconds=Math.min(10,buff.time/Game.fps);
+		// Cálculo prudente: no se cuenta con más de 30 clics por segundo.
+		var rate=Math.min(30,config.comboClick?30:config.speed);
+		var reserve=Game.unbuffedCps*bestBuyReserves[bestBuyReserve].seconds;
+		var manual=config.godAmount>=0 && config.godBuilding!=='auto';
+		var names=config.godBuilding==='auto'?Game.ObjectsById.map(function(b){return b.name;}).filter(function(n){return ['Wizard tower','Temple','Bank'].indexOf(n)<0;}):[config.godBuilding];
+		var best=null;
+		var blockedByReserve=false;
+		names.forEach(function(name)
+		{
+			var building=Game.Objects[name];
+			if (!building || building.amount<2) return;
+			var owned=building.amount;
+			var counts=config.godAmount<0?[1,5,10,20,30,50,75,100,150,200,300,400,500,650,800,owned-1]:[config.godAmount||owned-1];
+			var tried={};
+			counts.forEach(function(wanted)
+			{
+				var count=Math.min(wanted,owned-1);
+				if (count<=0 || tried[count]) return;
+				tried[count]=true;
+				var refund=building.getReverseSumPrice(count);
+				building.amount=owned-count;
+				var rebuy=building.getSumPrice(count);
+				building.amount=owned;
+				var after=simulateBestBuy(function(){building.amount=owned-count;},null,true);
+				if (!after) return;
+				var extra=rate*seconds*(after.click*(1+count*perBuilding)-base.click);
+				var loss=rebuy-refund+Math.max(0,base.cps-after.cps)*10;
+				var profit=extra-loss;
+				if (!manual && extra<loss*1.2) return;
+				if (Game.cookies+refund-rebuy<reserve) {blockedByReserve=true;return;}
+				if (!best || profit>best.profit) best={building:building,owned:owned,count:count,profit:profit};
+			});
+		});
+		if (!best) godNote=blockedByReserve?'No vendió en el último combo para no tocar la reserva.':'No vendió en el último combo porque ninguna venta daba ganancia.';
+		return best;
+	}
+
 	function godzamokLoop()
 	{
 		if (!window.Game || !Game.ready || Game.OnAscend || Game.AscendTimer>0) return;
@@ -4282,24 +4333,15 @@ if ('serviceWorker' in navigator)
 		if (!Game.hasGod || !Game.hasGod('ruin')) return;
 		// Sin clics, vender no sirve de nada.
 		if (!config.comboClick && !(config.enabled && (config.mode==='auto' || held))) return;
-		var building=Game.Objects[config.godBuilding];
-		if (!building) return;
-		var owned=building.amount;
-		var count=Math.min(config.godAmount||owned,owned-1);
-		if (count<=0) return;
-		var refund=building.getReverseSumPrice(count);
-		building.amount=owned-count;
-		var rebuy=building.getSumPrice(count);
-		building.amount=owned;
-		if (Game.cookies+refund-rebuy<Game.unbuffedCps*bestBuyReserves[bestBuyReserve].seconds)
-		{
-			godNote='No vendió en el último combo para no tocar la reserva.';
-			return;
-		}
+		// El cálculo se hace una vez por combo.
+		if (buff===godPlanned) return;
+		godPlanned=buff;
+		var plan=planGodSale(buff);
+		if (!plan) return;
 		godBuff=buff;
-		godNote='';
-		saveGodPending({name:building.name,amount:owned,run:Game.startDate});
-		building.sell(count,1);
+		godNote='Último combo: vendió '+plan.count+' ('+plan.building.dname+'); ganancia estimada '+(plan.profit>0?Beautify(Math.floor(plan.profit)):'nula o negativa')+'.';
+		saveGodPending({name:plan.building.name,amount:plan.owned,run:Game.startDate});
+		plan.building.sell(plan.count,1);
 		Game.storeToRefresh=1;
 	}
 
