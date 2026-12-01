@@ -3627,8 +3627,7 @@ STOP THE FANCY
 	var comboFrenzy=null;
 	var bestBuyEnabled=false;
 	var bestBuyAutoUpgrade=false;
-	var bestBuyLast=null;
-	var bestBuyHighlighted=[];
+	var bestBuyMarks=[];
 	var bestBuyAutoTarget=null;
 	var bestBuyBusy=false;
 	try
@@ -3745,20 +3744,43 @@ STOP THE FANCY
 	}
 
 
+	// Las marcas van en un atributo data-*: el juego reescribe className en los
+	// edificios varias veces por segundo y vuelve a crear los iconos de mejoras.
+	function applyBestBuyMarks()
+	{
+		var wanted=[];
+		for (var i=0;i<bestBuyMarks.length;i++)
+		{
+			var mark=bestBuyMarks[i];
+			var id=mark.id;
+			if (mark.upgrade)
+			{
+				var index=Game.UpgradesInStore.indexOf(mark.upgrade);
+				id=index>=0&&!mark.upgrade.bought?'upgrade'+index:'';
+			}
+			var element=id?document.getElementById(id):null;
+			if (element) wanted.push({element:element,color:mark.color});
+		}
+		var marked=document.querySelectorAll('[data-bestbuy]');
+		for (var m=0;m<marked.length;m++)
+		{
+			if (!wanted.some(function(item){return item.element===marked[m];})) marked[m].removeAttribute('data-bestbuy');
+		}
+		for (var w=0;w<wanted.length;w++)
+		{
+			if (wanted[w].element.getAttribute('data-bestbuy')!==wanted[w].color) wanted[w].element.setAttribute('data-bestbuy',wanted[w].color);
+		}
+	}
+
 	function clearBestBuyHighlight()
 	{
-		var highlighted=document.querySelectorAll('.mobileBestBuyHighlight,.mobileBestBuyPendingHighlight');
-		for (var i=0;i<highlighted.length;i++)
-		{
-			highlighted[i].classList.remove('mobileBestBuyHighlight');
-			highlighted[i].classList.remove('mobileBestBuyPendingHighlight');
-		}
-		bestBuyHighlighted=[];
-		bestBuyLast=null;
+		bestBuyMarks=[];
+		if (window.Game && Game.UpgradesInStore) applyBestBuyMarks();
 	}
 
 	// Calcula el aumento real de CpS sin comprar nada ni conservar cambios de la simulación.
-	function measureBestBuyGain(change,rollback)
+	// Los efectos temporales (Frenzy, Click frenzy...) se ignoran para no distorsionar el resultado.
+	function simulateBestBuy(change,rollback)
 	{
 		var fields=['cookiesPs','cookiesPsRaw','cookiesPsRawHighest','buildingCps','unbuffedCps','globalCpsMult','computedMouseCps','milkProgress','cpsSucked','recalculateGains'];
 		var saved={};
@@ -3776,19 +3798,18 @@ STOP THE FANCY
 		};
 		var savedWin=Game.Win;
 		var savedLumpCalc=Game.computeLumpTimes;
-		var before=Game.cookiesPs;
-		var after=before;
-		var afterClick=Game.computedMouseCps||0;
+		var savedBuffs=Game.buffs;
+		var result=null;
 		try
 		{
+			Game.buffs={};
 			Game.Win=function(){};
 			if (typeof savedLumpCalc==='function') Game.computeLumpTimes=function(){};
 			change();
 			Game.CalculateGains();
-			after=Game.cookiesPs;
-			afterClick=Game.computedMouseCps||0;
+			result={cps:Game.cookiesPs,click:Game.computedMouseCps||0};
 		}
-		catch(e){after=before;}
+		catch(e){result=null;}
 		finally
 		{
 			if (rollback) {try{rollback();}catch(e){}}
@@ -3798,6 +3819,7 @@ STOP THE FANCY
 				objectStats[k].object.storedCps=objectStats[k].storedCps;
 				objectStats[k].object.storedTotalCps=objectStats[k].storedTotalCps;
 			}
+			Game.buffs=savedBuffs;
 			try{Game.CalculateGains();}catch(e){}
 			Game.Win=savedWin;
 			if (typeof savedLumpCalc==='function') Game.computeLumpTimes=savedLumpCalc;
@@ -3806,9 +3828,7 @@ STOP THE FANCY
 			Game.cookiesMultByType=savedMaps.cookiesMultByType;
 			Game.effs=savedMaps.effs;
 		}
-		var cpsGain=Math.max(0,after-before);
-		var clickGain=Math.max(0,afterClick-(saved.computedMouseCps||0));
-		return {cps:cpsGain,click:clickGain};
+		return result;
 	}
 
 	function bestBuyLoop()
@@ -3822,10 +3842,25 @@ STOP THE FANCY
 		bestBuyBusy=true;
 		try
 		{
+			var target=null;
 			var bestAffordable=null;
 			var bestPending=null;
 			var candidates=[];
-			var clickWeight=15;
+			// El clic cuenta según la velocidad real del autoclicker (1 por segundo si está apagado).
+			var clicksPerSecond=config.enabled?config.speed:1;
+			var base=simulateBestBuy(function(){});
+			if (!base) throw new Error('sin cálculo base');
+			var production=base.cps+base.click*clicksPerSecond;
+			function gainOf(change,rollback)
+			{
+				var result=simulateBestBuy(change,rollback);
+				return result?(result.cps-base.cps)+(result.click-base.click)*clicksPerSecond:0;
+			}
+			// Segundos para ahorrar lo que falta + segundos para recuperar el coste. Menor es mejor.
+			function scoreOf(cost,gain)
+			{
+				return Math.max(0,cost-Game.cookies)/Math.max(production,0.1)+cost/gain;
+			}
 			var bulks=[1,10,100];
 			function consider(candidate)
 			{
@@ -3847,10 +3882,9 @@ STOP THE FANCY
 					var amount=bulks[b];
 					var cost=building.getSumPrice(amount);
 					if (!(cost>0)) continue;
-					var gain=measureBestBuyGain((function(target,count){return function(){target.amount+=count;};})(building,amount));
-					var totalGain=gain.cps+gain.click*clickWeight;
+					var totalGain=gainOf((function(target,count){return function(){target.amount+=count;};})(building,amount));
 					if (!(totalGain>0)) continue;
-					consider({element:building.l,bulk:amount,cost:cost,score:cost/totalGain,building:building});
+					consider({element:building.l,bulk:amount,cost:cost,score:scoreOf(cost,totalGain),building:building});
 				}
 			}
 			for (var u=0;u<Game.UpgradesInStore.length;u++)
@@ -3860,23 +3894,22 @@ STOP THE FANCY
 				if (!upgrade || !element || upgrade.bought || upgrade.pool==='toggle' || upgrade.pool==='prestige' || upgrade.pool==='tech' || upgrade.priceLumps>0 || upgrade.isVaulted() || (upgrade.canBuyFunc && !upgrade.canBuy())) continue;
 				var upgradeCost=upgrade.getPrice();
 				if (!(upgradeCost>0)) continue;
-				var upgradeGain=measureBestBuyGain((function(target){return function(){target.bought=1;};})(upgrade),(function(target){return function(){target.bought=0;};})(upgrade));
-				var upgradeTotalGain=upgradeGain.cps+upgradeGain.click*clickWeight;
+				var upgradeTotalGain=gainOf((function(target){return function(){target.bought=1;};})(upgrade),(function(target){return function(){target.bought=0;};})(upgrade));
 				if (!(upgradeTotalGain>0)) continue;
-				consider({element:element,bulk:0,cost:upgradeCost,score:upgradeCost/upgradeTotalGain,upgrade:upgrade});
+				consider({element:element,bulk:0,cost:upgradeCost,score:scoreOf(upgradeCost,upgradeTotalGain),upgrade:upgrade});
 			}
-			var best=bestAffordable||bestPending;
+			// Solo vale la pena ahorrar si la opción pendiente supera a la que ya se puede pagar.
+			if (bestAffordable && bestPending && bestPending.score>=bestAffordable.score) bestPending=null;
 			// Guarda la recomendación morada mientras aún no se puede pagar.
 			// Cuando alcance el precio, compra ese objetivo aunque cambie a azul.
 			if (!bestBuyAutoUpgrade) bestBuyAutoTarget=null;
 			else if (!bestBuyAutoTarget && bestPending) bestBuyAutoTarget={building:bestPending.building||null,upgrade:bestPending.upgrade||null,bulk:bestPending.bulk||0};
 			if (bestBuyAutoUpgrade && bestBuyAutoTarget)
 			{
-				var target=null;
 				for (var t=0;t<candidates.length;t++)
 				{
 					var candidate=candidates[t];
-					if (candidate.building===bestBuyAutoTarget.building && candidate.upgrade===bestBuyAutoTarget.upgrade && candidate.bulk===bestBuyAutoTarget.bulk)
+					if ((candidate.building||null)===bestBuyAutoTarget.building && (candidate.upgrade||null)===bestBuyAutoTarget.upgrade && candidate.bulk===bestBuyAutoTarget.bulk)
 					{target=candidate;break;}
 				}
 				if (!target) bestBuyAutoTarget=null;
@@ -3896,48 +3929,28 @@ STOP THE FANCY
 					}
 				}
 			}
-			// Muestra simultáneamente la mejor opción asequible (azul) y la mejor pendiente (morada).
-			// Esto evita que las mejoras moradas desaparezcan cuando también hay una compra azul.
+			// Azul: mejor compra que ya se puede pagar. Morado: opción aún mejor para la que conviene ahorrar.
+			// Con la compra automática, el morado señala el objetivo que se está ahorrando.
+			var pendingShown=bestPending;
+			if (bestBuyAutoTarget && target) pendingShown=target;
 			var nextMarks=[];
-			function addMark(candidate,cssClass)
+			function addMark(candidate,color)
 			{
 				if (!candidate || !candidate.element) return;
 				// Si el edificio recomienda otra cantidad, se señala únicamente ese selector.
 				// El edificio solo se contornea cuando el selector activo coincide con la cantidad recomendada.
-				var elementToMark=candidate.element;
-				if (candidate.bulk && candidate.bulk!==Game.buyBulk)
+				var mark={id:candidate.element.id,upgrade:candidate.upgrade||null,color:color};
+				if (candidate.bulk && candidate.bulk!==Game.buyBulk) mark.id='storeBulk'+candidate.bulk;
+				for (var m=0;m<nextMarks.length;m++)
 				{
-					elementToMark=document.getElementById('storeBulk'+candidate.bulk);
-					if (!elementToMark) return;
+					if (nextMarks[m].id===mark.id) {if (color==='purple') nextMarks[m].color=color;return;}
 				}
-				var existingMark=null;
-				for (var m=0;m<nextMarks.length;m++) if (nextMarks[m].element===elementToMark) {existingMark=nextMarks[m];break;}
-				if (!existingMark) nextMarks.push({element:elementToMark,cssClass:cssClass});
-				else if (cssClass==='mobileBestBuyPendingHighlight') existingMark.cssClass=cssClass;
+				nextMarks.push(mark);
 			}
-			addMark(bestAffordable,'mobileBestBuyHighlight');
-			addMark(bestPending,'mobileBestBuyPendingHighlight');
-			for (var h=0;h<bestBuyHighlighted.length;h++)
-			{
-				var previous=bestBuyHighlighted[h];
-				if (!nextMarks.some(function(mark){return mark.element===previous;}))
-				{
-					previous.classList.remove('mobileBestBuyHighlight');
-					previous.classList.remove('mobileBestBuyPendingHighlight');
-				}
-			}
-			for (var n=0;n<nextMarks.length;n++)
-			{
-				var mark=nextMarks[n];
-				var otherClass=mark.cssClass==='mobileBestBuyHighlight'?'mobileBestBuyPendingHighlight':'mobileBestBuyHighlight';
-				if (!mark.element.classList.contains(mark.cssClass))
-				{
-					mark.element.classList.remove(otherClass);
-					mark.element.classList.add(mark.cssClass);
-				}
-			}
-			bestBuyHighlighted=nextMarks.map(function(mark){return mark.element;});
-			bestBuyLast=best&&best.element?best.element:null;
+			if (bestAffordable!==pendingShown) addMark(bestAffordable,'blue');
+			addMark(pendingShown,pendingShown&&pendingShown.cost<=Game.cookies?'blue':'purple');
+			bestBuyMarks=nextMarks;
+			applyBestBuyMarks();
 		}
 		catch(e){clearBestBuyHighlight();}
 		finally{bestBuyBusy=false;}
@@ -4061,7 +4074,7 @@ STOP THE FANCY
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
 			'.mobileAutoClickerBlock .option.focused{border-color:#9cf;color:#fff;box-shadow:0 0 5px rgba(100,180,255,.45);}'+
-			'.mobileBestBuyHighlight{position:relative!important;z-index:5!important;outline:3px solid #39f!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(45,145,255,.95),0 0 18px rgba(45,145,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}'+' .mobileBestBuyPendingHighlight{position:relative!important;z-index:5!important;outline:3px solid #b45cff!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(180,92,255,.95),0 0 18px rgba(180,92,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}';
+			'[data-bestbuy="blue"]{position:relative!important;z-index:5!important;outline:3px solid #39f!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(45,145,255,.95),0 0 18px rgba(45,145,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}'+' [data-bestbuy="purple"]{position:relative!important;z-index:5!important;outline:3px solid #b45cff!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(180,92,255,.95),0 0 18px rgba(180,92,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}';
 		document.head.appendChild(style);
 	}
 
@@ -4101,6 +4114,18 @@ STOP THE FANCY
 	setInterval(comboLoop,500);
 	setInterval(bindHoldMode,500);
 	setInterval(bestBuyLoop,2500);
+	var rebuildTimer=setInterval(function()
+	{
+		if (!window.Game || !Game.ready || !Game.RebuildUpgrades) return;
+		var originalRebuild=Game.RebuildUpgrades;
+		Game.RebuildUpgrades=function()
+		{
+			var result=originalRebuild.apply(this,arguments);
+			applyBestBuyMarks();
+			return result;
+		};
+		clearInterval(rebuildTimer);
+	},250);
 })();
 </script>
 
