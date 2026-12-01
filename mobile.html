@@ -3657,6 +3657,7 @@ if ('serviceWorker' in navigator)
 	var comboFrenzy=null;
 	var bestBuyEnabled=false;
 	var bestBuyAutoUpgrade=false;
+	var bestBuyAutoBlue=false;
 	var bestBuyMarks=[];
 	var bestBuyClickPower=0;
 	var bestBuyAutoTarget=null;
@@ -3665,6 +3666,7 @@ if ('serviceWorker' in navigator)
 	{
 		bestBuyEnabled=localStorage.getItem('CookieClickerMobileBestBuy')==='1';
 		bestBuyAutoUpgrade=localStorage.getItem('CookieClickerMobileBestBuyAutoUpgrade')==='1';
+		bestBuyAutoBlue=localStorage.getItem('CookieClickerMobileBestBuyAutoBlue')==='1';
 	}catch(e){}
 
 	try
@@ -3723,6 +3725,17 @@ if ('serviceWorker' in navigator)
 		}
 		var autoUpgrade=document.getElementById('mobileBestBuyAutoUpgrade');
 		if (autoUpgrade) autoUpgrade.checked=bestBuyAutoUpgrade;
+		var autoBlue=document.getElementById('mobileBestBuyAutoBlue');
+		if (autoBlue) autoBlue.checked=bestBuyAutoBlue;
+	}
+
+	// Cada mod va en una sección con flecha; se recuerda cuáles quedaron ocultas.
+	function modSectionStart(key,title)
+	{
+		var closed=!!collapseState['mod:'+key];
+		return '<div class="mobileModSection'+(closed?' mobileModClosed':'')+'">'+
+			'<div class="mobileModHead" role="button" data-mod="'+key+'"><span>'+title+'</span><span class="mobileModArrow">'+(closed?'›':'⌄')+'</span></div>'+
+			'<div class="mobileModBody">';
 	}
 
 	function addAutoClickerPanel(menu)
@@ -3733,7 +3746,7 @@ if ('serviceWorker' in navigator)
 				'<div class="subsection" style="padding:0px;">'+
 					'<div class="title">Mods</div>'+
 					'<div class="listing" style="text-align:center;padding:8px 10px;">'+
-						'<div style="margin-bottom:7px;font-size:12px;opacity:0.8;">Autoclicker de la galleta</div>'+
+						modSectionStart('clicker','Autoclicker de la galleta')+
 						'<a class="option smallFancyButton" id="mobileAutoModeAuto">Automático</a>'+
 						'<a class="option smallFancyButton" id="mobileAutoModeHold">Mantener pulsado</a>'+
 						'<div style="margin:8px 0px;"><a class="option smallFancyButton" id="mobileAutoToggle">Autoclicker: DESACTIVADO</a></div>'+
@@ -3741,13 +3754,21 @@ if ('serviceWorker' in navigator)
 						'<input id="mobileAutoSpeed" type="range" min="1" max="50" step="1" value="'+config.speed+'" style="width:90%;max-width:280px;touch-action:pan-y;">'+
 						'<div id="mobileAutoSpeedValue" style="font-size:11px;margin-top:3px;">'+config.speed+' clics por segundo</div>'+
 						'<div style="font-size:10px;opacity:0.65;margin-top:7px;">El modo automático funciona sin tocar la galleta. En mantener pulsado, debes dejar el dedo sobre ella.</div>'+
-						'<div style="margin:12px 0px 4px;font-size:12px;opacity:0.8;">Recoger automáticamente</div>'+
+						'</div></div>'+
+						modSectionStart('shimmers','Recoger automáticamente')+
 						shimmerOptions.slice(0,3).map(function(option){return '<div style="margin:4px 0px;"><a class="option smallFancyButton" id="'+option.id+'"></a></div>';}).join('')+
 						'<div style="font-size:10px;opacity:0.65;">Funcionan aunque el autoclicker de la galleta esté apagado. Ojo: las galletas de ira pueden dar efectos negativos.</div>'+
-						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileAutoCombo"></a></div>'+
+						'</div></div>'+
+						modSectionStart('combo','Combo de hechizo')+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileAutoCombo"></a></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Durante un Frenzy lanza Forzar la mano del destino (una vez, si hay magia). El hechizo puede fallar. Activa también Galletas doradas para recoger la que salga.</div>'+
-						'<div style="margin:14px 0px 4px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
+						'</div></div>'+
+						modSectionStart('bestbuy','Mejor compra')+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
 						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación morada</label>'+
+						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoBlue" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación azul</label>'+
+						'<div style="font-size:10px;opacity:0.65;">Con las dos activadas, mientras haya una morada ahorra para ella y no compra azules.</div>'+
+						'</div></div>'+
 					'</div>'+
 				'</div>'+
 			'</div>';
@@ -3760,6 +3781,20 @@ if ('serviceWorker' in navigator)
 		var slider=document.getElementById('mobileAutoSpeed');
 		var bestBuyToggle=document.getElementById('mobileBestBuyToggle');
 		var autoUpgrade=document.getElementById('mobileBestBuyAutoUpgrade');
+		var autoBlue=document.getElementById('mobileBestBuyAutoBlue');
+		Array.prototype.forEach.call(menu.querySelectorAll('.mobileModHead'),function(head)
+		{
+			head.addEventListener('click',function(e)
+			{
+				e.preventDefault();
+				var stateKey='mod:'+head.getAttribute('data-mod');
+				collapseState[stateKey]=!collapseState[stateKey];
+				saveCollapseState();
+				head.parentNode.classList.toggle('mobileModClosed',collapseState[stateKey]);
+				head.querySelector('.mobileModArrow').textContent=collapseState[stateKey]?'›':'⌄';
+			});
+		});
+		if (autoBlue) autoBlue.addEventListener('change',function(){bestBuyAutoBlue=!!this.checked;try{localStorage.setItem('CookieClickerMobileBestBuyAutoBlue',bestBuyAutoBlue?'1':'0');}catch(e){}});
 		if (bestBuyToggle) bestBuyToggle.addEventListener('click',function(e){e.preventDefault();bestBuyEnabled=!bestBuyEnabled;try{localStorage.setItem('CookieClickerMobileBestBuy',bestBuyEnabled?'1':'0');}catch(err){};if(!bestBuyEnabled)clearBestBuyHighlight();refreshPanel();});
 		if (autoUpgrade) autoUpgrade.addEventListener('change',function(){bestBuyAutoUpgrade=!!this.checked;try{localStorage.setItem('CookieClickerMobileBestBuyAutoUpgrade',bestBuyAutoUpgrade?'1':'0');}catch(e){}});
 		if (auto) auto.addEventListener('click',function(e){e.preventDefault();api.setMode('auto');});
@@ -3886,6 +3921,12 @@ if ('serviceWorker' in navigator)
 		return result;
 	}
 
+	// Las mejoras que abren opciones o piden confirmación se compran siempre a mano.
+	function canAutoBuy(candidate)
+	{
+		return !!candidate && (!!candidate.building || (!candidate.upgrade.choicesFunction && !candidate.upgrade.clickFunction));
+	}
+
 	function bestBuyLoop()
 	{
 		if (bestBuyBusy) return;
@@ -3959,7 +4000,7 @@ if ('serviceWorker' in navigator)
 			// Guarda la recomendación morada mientras aún no se puede pagar.
 			// Cuando alcance el precio, compra ese objetivo aunque cambie a azul.
 			if (!bestBuyAutoUpgrade) bestBuyAutoTarget=null;
-			else if (!bestBuyAutoTarget && bestPending) bestBuyAutoTarget={building:bestPending.building||null,upgrade:bestPending.upgrade||null,bulk:bestPending.bulk||0};
+			else if (!bestBuyAutoTarget && canAutoBuy(bestPending)) bestBuyAutoTarget={building:bestPending.building||null,upgrade:bestPending.upgrade||null,bulk:bestPending.bulk||0};
 			if (bestBuyAutoUpgrade && bestBuyAutoTarget)
 			{
 				for (var t=0;t<candidates.length;t++)
@@ -3983,6 +4024,21 @@ if ('serviceWorker' in navigator)
 						target.upgrade.buy();
 						return;
 					}
+				}
+			}
+			// Compra azul: la mejor que ya se puede pagar, salvo que se esté ahorrando para la morada.
+			if (bestBuyAutoBlue && !(bestBuyAutoUpgrade && bestBuyAutoTarget))
+			{
+				var blue=null;
+				for (var a=0;a<candidates.length;a++)
+				{
+					var option=candidates[a];
+					if (option.cost<=Game.cookies && canAutoBuy(option) && (!blue || option.score<blue.score)) blue=option;
+				}
+				if (blue)
+				{
+					if (blue.building) blue.building.buy(blue.bulk);
+					else if (blue.upgrade.canBuy()) blue.upgrade.buy();
 				}
 			}
 			// Azul: mejor compra que ya se puede pagar. Morado: opción aún mejor para la que conviene ahorrar.
@@ -4132,6 +4188,12 @@ if ('serviceWorker' in navigator)
 			'#bigCookie{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}'+
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
+			'.mobileModSection{border-top:1px solid rgba(255,255,255,.15);}'+
+			'.mobileModSection:first-child{border-top:none;}'+
+			'.mobileModHead{display:flex;justify-content:center;align-items:center;gap:8px;padding:10px 4px;cursor:pointer;font-size:13px;font-weight:bold;}'+
+			'.mobileModArrow{display:inline-block;min-width:16px;font-size:18px;line-height:14px;}'+
+			'.mobileModBody{padding-bottom:10px;}'+
+			'.mobileModClosed .mobileModBody{display:none;}'+
 			'.mobileAutoClickerBlock .option.focused{border-color:#9cf;color:#fff;box-shadow:0 0 5px rgba(100,180,255,.45);}'+
 			'[data-bestbuy="blue"]{position:relative!important;z-index:5!important;outline:3px solid #39f!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(45,145,255,.95),0 0 18px rgba(45,145,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}'+' [data-bestbuy="purple"]{position:relative!important;z-index:5!important;outline:3px solid #b45cff!important;outline-offset:-3px!important;box-shadow:0 0 10px rgba(180,92,255,.95),0 0 18px rgba(180,92,255,.45)!important;border-radius:8px!important;animation:none!important;transition:none!important;}'+
 			'.product[data-bestbuytime]::before{content:attr(data-bestbuytime);position:absolute;z-index:20;pointer-events:none;white-space:nowrap;padding:1px 4px;border:1px solid #b45cff;border-radius:6px;background:rgba(25,0,40,.92);color:#fff;font:bold 10px/13px Tahoma,Arial,sans-serif;text-shadow:none;right:4px;top:4px;font-size:22px;line-height:28px;padding:1px 9px;}'+
