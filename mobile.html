@@ -3625,7 +3625,7 @@ if ('serviceWorker' in navigator)
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,comboClick:false,godzamok:false,godBuilding:'Farm',godAmount:10};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,comboClick:false,godzamok:false,godBuilding:'Farm',godAmount:10};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3698,6 +3698,8 @@ if ('serviceWorker' in navigator)
 				config.wrath=!!parsed.wrath;
 				config.reindeer=!!parsed.reindeer;
 				config.combo=!!parsed.combo;
+				config.legacyAlert=parsed.legacyAlert!==false;
+				config.legacyAuto=!!parsed.legacyAuto;
 				config.comboClick=!!parsed.comboClick;
 				config.godzamok=!!parsed.godzamok;
 				if (typeof parsed.godBuilding==='string') config.godBuilding=parsed.godBuilding;
@@ -3764,7 +3766,7 @@ if ('serviceWorker' in navigator)
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.textContent='Reserva: '+bestBuyReserves[bestBuyReserve].label;
 		updateReserveInfo();
-		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático']].forEach(function(item)
+		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático'],['mobileLegacyAlert','legacyAlert','Aviso de renacimiento'],['mobileLegacyAuto','legacyAuto','Auto comprar árbol celestial']].forEach(function(item)
 		{
 			var button=document.getElementById(item[0]);
 			if (!button) return;
@@ -3772,6 +3774,7 @@ if ('serviceWorker' in navigator)
 			button.classList.toggle('neato',config[item[1]]);
 		});
 		updateGodStatus();
+		updateLegacyStatus();
 	}
 
 	// Cada mod va en una sección con flecha; se recuerda cuáles quedaron ocultas.
@@ -3818,6 +3821,12 @@ if ('serviceWorker' in navigator)
 						'<div id="mobileGodStatus" style="font-size:11px;margin:4px 0px;"></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Vende al empezar el combo y recompra al terminar Devastation (10 s). Recomprar cuesta más de lo que te devuelve. No vende si dejaría incompleta la reserva elegida en Mejor compra.</div>'+
 						'</div></div>'+
+						modSectionStart('legacy','Legado (renacer)')+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileLegacyAlert"></a></div>'+
+						'<div id="mobileLegacyStatus" style="font-size:11px;margin:6px 0px;"></div>'+
+						'<div style="margin:8px 0px 4px;"><a class="option smallFancyButton" id="mobileLegacyAuto"></a></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Compra el árbol celestial al entrar en él, según la guía de la wiki (hasta la ascensión 14). No renace ni reencarna por ti, y las ranuras permanentes las llenas tú.</div>'+
+						'</div></div>'+
 						modSectionStart('bestbuy','Mejor compra')+
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
 						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación morada</label>'+
@@ -3851,7 +3860,7 @@ if ('serviceWorker' in navigator)
 				head.querySelector('.mobileModArrow').textContent=collapseState[stateKey]?'›':'⌄';
 			});
 		});
-		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok']].forEach(function(pair)
+		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok'],['mobileLegacyAlert','legacyAlert'],['mobileLegacyAuto','legacyAuto']].forEach(function(pair)
 		{
 			var button=document.getElementById(pair[0]);
 			if (button) button.addEventListener('click',function(e){e.preventDefault();api.toggleShimmer(pair[1]);});
@@ -4338,6 +4347,122 @@ if ('serviceWorker' in navigator)
 		if (grimoire.castSpell(grimoire.spells['hand of fate'])) comboFrenzy=frenzy;
 	}
 
+	// Guía de ascensión de la wiki: https://cookieclicker.wiki.gg/wiki/Ascension_guide
+	// target = legado recomendado para esa etapa.
+	var legacyStages=[
+		{target:365,upgrades:['Legacy','Heavenly cookies','How to bake your dragon','Box of brand biscuits','Tin of british tea biscuits','Box of macarons','Heavenly luck','Permanent upgrade slot I','Heralds']},
+		{target:2550,upgrades:['Season switcher','Golden switch','Tin of butter cookies','Starter kit']},
+		{target:14851,upgrades:['Kitten angels','Dominions','Virtues','Archangels','Angels','Twin Gates of Transcendence','Persistent memory']},
+		{target:77068,upgrades:['Halo gloves','Lasting fortune','Lucky digit','Starter kitchen','Classic dairy selection','Basic wallpaper assortment']},
+		{target:204844,upgrades:['Residual luck','Permanent upgrade slot II','Decisive fate']},
+		{target:1029863,upgrades:['Synergies Vol. I','Satan','Abaddon','Mammon','Belphegor','Divine bakeries','Divine sales','Divine discount']},
+		{target:3598774,upgrades:['Synergies Vol. II','Beelzebub','Seraphim','Asmodeus','Cherubim','Lucky number']},
+		{target:36498774,upgrades:['Unshackled cursors','Unshackled flavor','Label printer','Genius accounting','Inspired checklist']},
+		{target:246765434,upgrades:['Starlove','Starsnow','Starspawn','Startrade','Starterror','Wrinkly cookies','Elder spice','Sacrilegious corruption','Unholy bait','Permanent upgrade slot III','Five-finger discount','Golden cookie alert sound','Wrapping paper','Distilled essence of redoubled luck','Lucky payout','Stevia Caelestis','Fanciful dairy selection','Distinguished wallpaper assortment']},
+		{target:1846765434,upgrades:['Sugar crystal cookies','Sugar baking','Permanent upgrade slot IV']},
+		{target:8685626152,upgrades:['Unshackled grandmas','Unshackled berrylium','Sugar aging process','Sugar craving','Diabetica Daemonicus','Aura gloves','Keepsakes','Eye of the wrinkler','Chimera','Lucifer','God']},
+		{target:43685626136,upgrades:['Cat ladies','Kitten wages','Reinforced membrane','Shimmering veil']},
+		{target:271463403912,upgrades:['Fortune cookies','Permanent upgrade slot V','Pet the dragon']},
+		{target:1651023355059,upgrades:['Box of pastries','Box of maybe cookies','Box of not cookies','Unshackled chalcedhoney','Unshackled blueberrylium',"Cosmic beginner's luck"]}
+	];
+	// Solo aparecen si el legado termina en ciertos 7, así que no bloquean la etapa.
+	var legacyLucky=['Lucky digit','Lucky number','Lucky payout'];
+	var legacyBought=false;
+	var legacyScreenSince=0;
+
+	function legacyInfo()
+	{
+		var total=Math.max(0,Math.floor(Game.HowMuchPrestige(Game.cookiesReset+Game.cookiesEarned)));
+		var info={prestige:total,gain:total-Game.prestige,chips:Game.heavenlyChips+Math.max(0,total-Game.prestige),stage:-1,cost:0,pending:[]};
+		for (var i=0;i<legacyStages.length && info.stage<0;i++)
+		{
+			var missing=legacyStages[i].upgrades.filter(function(name){return Game.Upgrades[name] && !Game.Upgrades[name].bought && legacyLucky.indexOf(name)<0;});
+			if (!missing.length) continue;
+			info.stage=i;
+			info.pending=missing;
+			missing.forEach(function(name){info.cost+=Game.Upgrades[name].basePrice;});
+		}
+		// Terminada la guía, la recomendación es duplicar el legado.
+		info.target=info.stage<0?Math.max(1,Game.prestige*2):legacyStages[info.stage].target;
+		info.cost=Math.ceil(info.cost-0.5);
+		info.ready=info.gain>0 && info.prestige>=info.target && info.chips>=info.cost;
+		return info;
+	}
+
+	function updateLegacyStatus(info)
+	{
+		var status=document.getElementById('mobileLegacyStatus');
+		if (!status || !window.Game || !Game.ready) return;
+		info=info||legacyInfo();
+		var format=function(value){return Beautify(Math.floor(value));};
+		var html='<b>'+(info.stage<0?'Guía completada: duplica tu legado':'Ascensión '+(info.stage+1)+' de la guía')+'</b><br>'+
+			'Legado si renaces ahora: '+format(info.prestige)+' de '+format(info.target)+'<br>';
+		if (info.stage>=0) html+='Fichas celestiales: '+format(info.chips)+' de '+format(info.cost)+'<br>';
+		if (info.ready) html+='<span style="color:#6f6;font-weight:bold;">¡Ya puedes renacer! (botón Legado)</span>';
+		else
+		{
+			var goal=Math.max(info.target,info.prestige+Math.max(0,info.cost-info.chips),Game.prestige+1);
+			html+='Faltan '+format(Math.max(0,Game.HowManyCookiesReset(goal)-Game.cookiesReset-Game.cookiesEarned))+' galletas horneadas.';
+		}
+		if (info.stage>=0) html+='<br><span style="opacity:.7">Comprarás: '+info.pending.map(function(name){return Game.Upgrades[name].dname;}).join(', ')+'.</span>';
+		var lucky=info.stage<0?[]:legacyStages[info.stage].upgrades.filter(function(name){return legacyLucky.indexOf(name)>=0 && !Game.Upgrades[name].bought;});
+		if (lucky.length) html+='<br><span style="opacity:.7">'+lucky.map(function(name){return Game.Upgrades[name].dname;}).join(', ')+' solo aparece si tu legado termina en los 7 que pide.</span>';
+		if (status.innerHTML!==html) status.innerHTML=html;
+	}
+
+	// Compra en el orden de la guía, respetando las ramas del árbol. No pasa a la
+	// etapa siguiente si no alcanza para completar la actual.
+	function buyLegacyUpgrades()
+	{
+		var bought=[];
+		for (var i=0;i<legacyStages.length;i++)
+		{
+			var progress=true;
+			while (progress)
+			{
+				progress=false;
+				for (var j=0;j<legacyStages[i].upgrades.length;j++)
+				{
+					var upgrade=Game.Upgrades[legacyStages[i].upgrades[j]];
+					if (!upgrade || upgrade.bought || upgrade.pool!=='prestige' || (upgrade.showIf && !upgrade.showIf()) || Game.heavenlyChips<upgrade.getPrice()) continue;
+					if (upgrade.parents.some(function(parent){return parent!==-1 && !parent.bought;})) continue;
+					Game.PurchaseHeavenlyUpgrade(upgrade.id);
+					if (upgrade.bought) {bought.push(upgrade.dname);progress=true;}
+				}
+			}
+			if (legacyStages[i].upgrades.some(function(name){return Game.Upgrades[name] && !Game.Upgrades[name].bought && legacyLucky.indexOf(name)<0;})) break;
+		}
+		return bought;
+	}
+
+	function legacyLoop()
+	{
+		if (!window.Game || !Game.ready || document.hidden) return;
+		if (Game.OnAscend)
+		{
+			// Una sola vez por visita al árbol, para que luego puedas decidir tú.
+			if (!legacyScreenSince) legacyScreenSince=Date.now();
+			if (!config.legacyAuto || legacyBought || Game.AscendTimer>0 || Date.now()-legacyScreenSince<1500) return;
+			legacyBought=true;
+			var bought=buyLegacyUpgrades();
+			if (bought.length) Game.Notify('Mod de legado: '+bought.length+' mejoras compradas',bought.join(', ')+'. Revisa las ranuras permanentes y toca Reencarnar.',[19,7]);
+			return;
+		}
+		legacyBought=false;
+		legacyScreenSince=0;
+		if (Game.AscendTimer>0) return;
+		var info=legacyInfo();
+		updateLegacyStatus(info);
+		if (!config.legacyAlert || !info.ready) return;
+		var key=Game.startDate+':'+info.stage+':'+Game.resets;
+		try
+		{
+			if (localStorage.getItem('CookieClickerMobileLegacyAlert')===key) return;
+			localStorage.setItem('CookieClickerMobileLegacyAlert',key);
+		}catch(e){return;}
+		Game.Notify('\u00a1Ya puedes renacer!','Tienes '+Beautify(info.prestige)+' de legado, suficiente para la recomendación de la guía. Toca Legado cuando quieras.',[19,7]);
+	}
+
 	function installStyles()
 	{
 		if (document.getElementById('mobileAutoClickerStyles')) return;
@@ -4399,6 +4524,7 @@ if ('serviceWorker' in navigator)
 	setInterval(shimmerLoop,250);
 	setInterval(comboLoop,500);
 	setInterval(godzamokLoop,250);
+	setInterval(legacyLoop,1000);
 	setInterval(updateGodStatus,1000);
 	setInterval(bindHoldMode,500);
 	setInterval(bestBuyLoop,2500);
