@@ -3658,6 +3658,15 @@ if ('serviceWorker' in navigator)
 	var bestBuyEnabled=false;
 	var bestBuyAutoUpgrade=false;
 	var bestBuyAutoBlue=false;
+	// Galletas que la compra azul no toca, en segundos de producción normal.
+	// 6000 aprovecha al máximo un "Lucky"; 42000 también durante un Frenzy (x7).
+	var bestBuyReserves=[
+		{seconds:42000,label:'Frenzy + Lucky'},
+		{seconds:6000,label:'solo Lucky'},
+		{seconds:0,label:'ninguna'}
+	];
+	var bestBuyReserve=0;
+	var bestBuyBlueNeed=0;
 	var bestBuyMarks=[];
 	var bestBuyClickPower=0;
 	var bestBuyAutoTarget=null;
@@ -3667,6 +3676,8 @@ if ('serviceWorker' in navigator)
 		bestBuyEnabled=localStorage.getItem('CookieClickerMobileBestBuy')==='1';
 		bestBuyAutoUpgrade=localStorage.getItem('CookieClickerMobileBestBuyAutoUpgrade')==='1';
 		bestBuyAutoBlue=localStorage.getItem('CookieClickerMobileBestBuyAutoBlue')==='1';
+		bestBuyReserve=parseInt(localStorage.getItem('CookieClickerMobileBestBuyReserve'),10);
+		if (!(bestBuyReserve>=0 && bestBuyReserve<3)) bestBuyReserve=0;
 	}catch(e){}
 
 	try
@@ -3692,6 +3703,20 @@ if ('serviceWorker' in navigator)
 	function saveConfig()
 	{
 		try{localStorage.setItem('CookieClickerMobileAutoClicker',JSON.stringify(config));}catch(e){}
+	}
+
+	function updateReserveInfo()
+	{
+		var info=document.getElementById('mobileBestBuyReserveInfo');
+		if (!info || !window.Game || !Game.ready) return;
+		var reserve=Game.unbuffedCps*bestBuyReserves[bestBuyReserve].seconds;
+		var spare=Game.cookies-reserve;
+		var format=function(value){return Beautify(Math.floor(value));};
+		var text=!reserve?'La azul puede gastar todas tus galletas.':
+			'Guarda '+format(reserve)+'. '+(spare>=0?'Te sobran '+format(spare)+'.':'Faltan '+format(-spare)+' para completarla.');
+		if (reserve && bestBuyEnabled && bestBuyAutoBlue && bestBuyBlueNeed>Game.cookies)
+			text+=' La azul se comprará sola al llegar a '+format(bestBuyBlueNeed)+', para que la reserva siga completa.';
+		info.textContent=text;
 	}
 
 	function refreshPanel()
@@ -3727,6 +3752,9 @@ if ('serviceWorker' in navigator)
 		if (autoUpgrade) autoUpgrade.checked=bestBuyAutoUpgrade;
 		var autoBlue=document.getElementById('mobileBestBuyAutoBlue');
 		if (autoBlue) autoBlue.checked=bestBuyAutoBlue;
+		var reserveButton=document.getElementById('mobileBestBuyReserve');
+		if (reserveButton) reserveButton.textContent='Reserva: '+bestBuyReserves[bestBuyReserve].label;
+		updateReserveInfo();
 	}
 
 	// Cada mod va en una sección con flecha; se recuerda cuáles quedaron ocultas.
@@ -3767,7 +3795,9 @@ if ('serviceWorker' in navigator)
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
 						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación morada</label>'+
 						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoBlue" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación azul</label>'+
-						'<div style="font-size:10px;opacity:0.65;">Con las dos activadas, mientras haya una morada ahorra para ella y no compra azules.</div>'+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBestBuyReserve"></a></div>'+
+						'<div id="mobileBestBuyReserveInfo" style="font-size:11px;margin:0px 0px 6px;"></div>'+
+						'<div style="font-size:10px;opacity:0.65;">La azul solo se compra con lo que sobre por encima de la reserva para galletas doradas. Con las dos casillas activadas, mientras haya una morada ahorra para ella y no compra azules.</div>'+
 						'</div></div>'+
 					'</div>'+
 				'</div>'+
@@ -3794,6 +3824,8 @@ if ('serviceWorker' in navigator)
 				head.querySelector('.mobileModArrow').textContent=collapseState[stateKey]?'›':'⌄';
 			});
 		});
+		var reserveButton=document.getElementById('mobileBestBuyReserve');
+		if (reserveButton) reserveButton.addEventListener('click',function(e){e.preventDefault();bestBuyReserve=(bestBuyReserve+1)%bestBuyReserves.length;try{localStorage.setItem('CookieClickerMobileBestBuyReserve',bestBuyReserve);}catch(err){}refreshPanel();});
 		if (autoBlue) autoBlue.addEventListener('change',function(){bestBuyAutoBlue=!!this.checked;try{localStorage.setItem('CookieClickerMobileBestBuyAutoBlue',bestBuyAutoBlue?'1':'0');}catch(e){}});
 		if (bestBuyToggle) bestBuyToggle.addEventListener('click',function(e){e.preventDefault();bestBuyEnabled=!bestBuyEnabled;try{localStorage.setItem('CookieClickerMobileBestBuy',bestBuyEnabled?'1':'0');}catch(err){};if(!bestBuyEnabled)clearBestBuyHighlight();refreshPanel();});
 		if (autoUpgrade) autoUpgrade.addEventListener('change',function(){bestBuyAutoUpgrade=!!this.checked;try{localStorage.setItem('CookieClickerMobileBestBuyAutoUpgrade',bestBuyAutoUpgrade?'1':'0');}catch(e){}});
@@ -3936,6 +3968,7 @@ if ('serviceWorker' in navigator)
 			return;
 		}
 		bestBuyBusy=true;
+		bestBuyBlueNeed=0;
 		try
 		{
 			var target=null;
@@ -3948,9 +3981,12 @@ if ('serviceWorker' in navigator)
 			if (!base) throw new Error('sin cálculo base');
 			var production=base.cps+base.click*clicksPerSecond;
 			bestBuyClickPower=base.click;
+			var lastCpsGain=0;
+			function cpsGainOf() {return lastCpsGain;}
 			function gainOf(change,rollback)
 			{
 				var result=simulateBestBuy(change,rollback);
+				lastCpsGain=result?Math.max(0,result.cps-base.cps):0;
 				return result?(result.cps-base.cps)+(result.click-base.click)*clicksPerSecond:0;
 			}
 			// Segundos para ahorrar lo que falta + segundos para recuperar el coste. Menor es mejor.
@@ -3981,7 +4017,7 @@ if ('serviceWorker' in navigator)
 					if (!(cost>0)) continue;
 					var totalGain=gainOf((function(target,count){return function(){target.amount+=count;};})(building,amount));
 					if (!(totalGain>0)) continue;
-					consider({element:building.l,bulk:amount,cost:cost,score:scoreOf(cost,totalGain),building:building});
+					consider({element:building.l,cpsGain:cpsGainOf(),bulk:amount,cost:cost,score:scoreOf(cost,totalGain),building:building});
 				}
 			}
 			for (var u=0;u<Game.UpgradesInStore.length;u++)
@@ -3993,7 +4029,7 @@ if ('serviceWorker' in navigator)
 				if (!(upgradeCost>0)) continue;
 				var upgradeTotalGain=gainOf((function(target){return function(){target.bought=1;};})(upgrade),(function(target){return function(){target.bought=0;};})(upgrade));
 				if (!(upgradeTotalGain>0)) continue;
-				consider({element:element,bulk:0,cost:upgradeCost,score:scoreOf(upgradeCost,upgradeTotalGain),upgrade:upgrade});
+				consider({element:element,cpsGain:cpsGainOf(),bulk:0,cost:upgradeCost,score:scoreOf(upgradeCost,upgradeTotalGain),upgrade:upgrade});
 			}
 			// Solo vale la pena ahorrar si la opción pendiente supera a la que ya se puede pagar.
 			if (bestAffordable && bestPending && bestPending.score>=bestAffordable.score) bestPending=null;
@@ -4035,7 +4071,9 @@ if ('serviceWorker' in navigator)
 					var option=candidates[a];
 					if (option.cost<=Game.cookies && canAutoBuy(option) && (!blue || option.score<blue.score)) blue=option;
 				}
-				if (blue)
+				// La reserva se calcula con la producción que tendrás después de comprar.
+				if (blue) bestBuyBlueNeed=blue.cost+(base.cps+blue.cpsGain)*bestBuyReserves[bestBuyReserve].seconds;
+				if (blue && Game.cookies>=bestBuyBlueNeed)
 				{
 					if (blue.building) blue.building.buy(blue.bulk);
 					else if (blue.upgrade.canBuy()) blue.upgrade.buy();
@@ -4238,6 +4276,7 @@ if ('serviceWorker' in navigator)
 	setInterval(comboLoop,500);
 	setInterval(bindHoldMode,500);
 	setInterval(bestBuyLoop,2500);
+	setInterval(updateReserveInfo,1000);
 	setInterval(function(){if (bestBuyMarks.length) applyBestBuyMarks();},500);
 	var rebuildTimer=setInterval(function()
 	{
