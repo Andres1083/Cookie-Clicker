@@ -3625,7 +3625,7 @@ if ('serviceWorker' in navigator)
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,comboClick:false,godzamok:false,godBuilding:'Farm',godAmount:10};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3655,6 +3655,11 @@ if ('serviceWorker' in navigator)
 		{key:'combo',id:'mobileAutoCombo',label:'Combo de hechizo'}
 	];
 	var comboFrenzy=null;
+	var godBuff=null;
+	var godNote='';
+	// Venta pendiente de recomprar; se guarda por si el juego se cierra en pleno combo.
+	var godPending=null;
+	try{godPending=JSON.parse(localStorage.getItem('CookieClickerMobileGodzamok'))||null;}catch(e){}
 	var bestBuyEnabled=false;
 	var bestBuyAutoUpgrade=false;
 	var bestBuyAutoBlue=false;
@@ -3693,6 +3698,10 @@ if ('serviceWorker' in navigator)
 				config.wrath=!!parsed.wrath;
 				config.reindeer=!!parsed.reindeer;
 				config.combo=!!parsed.combo;
+				config.comboClick=!!parsed.comboClick;
+				config.godzamok=!!parsed.godzamok;
+				if (typeof parsed.godBuilding==='string') config.godBuilding=parsed.godBuilding;
+				if (parsed.godAmount>=0) config.godAmount=parseInt(parsed.godAmount,10)||0;
 				config.mode=parsed.mode==='hold'?'hold':'auto';
 				config.speed=Math.max(1,Math.min(50,parseInt(parsed.speed,10)||10));
 			}
@@ -3755,6 +3764,14 @@ if ('serviceWorker' in navigator)
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.textContent='Reserva: '+bestBuyReserves[bestBuyReserve].label;
 		updateReserveInfo();
+		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático']].forEach(function(item)
+		{
+			var button=document.getElementById(item[0]);
+			if (!button) return;
+			button.textContent=item[2]+': '+(config[item[1]]?'ACTIVADO':'DESACTIVADO');
+			button.classList.toggle('neato',config[item[1]]);
+		});
+		updateGodStatus();
 	}
 
 	// Cada mod va en una sección con flecha; se recuerda cuáles quedaron ocultas.
@@ -3787,9 +3804,19 @@ if ('serviceWorker' in navigator)
 						shimmerOptions.slice(0,3).map(function(option){return '<div style="margin:4px 0px;"><a class="option smallFancyButton" id="'+option.id+'"></a></div>';}).join('')+
 						'<div style="font-size:10px;opacity:0.65;">Funcionan aunque el autoclicker de la galleta esté apagado. Ojo: las galletas de ira pueden dar efectos negativos.</div>'+
 						'</div></div>'+
-						modSectionStart('combo','Combo de hechizo')+
+						modSectionStart('combo','Combos')+
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileAutoCombo"></a></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Durante un Frenzy lanza Forzar la mano del destino (una vez, si hay magia). El hechizo puede fallar. Activa también Galletas doradas para recoger la que salga.</div>'+
+						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileComboClick"></a></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Durante Click Frenzy o Dragonflight hace clic al máximo, aunque el autoclicker esté apagado.</div>'+
+						'<div style="margin:12px 0px 4px;"><a class="option smallFancyButton" id="mobileGodToggle"></a></div>'+
+						'<div style="margin:6px 0px;font-size:12px;">Vender <select id="mobileGodAmount" class="mobileModSelect">'+
+							[10,50,100,200,0].map(function(n){return '<option value="'+n+'">'+(n||'Todos menos 1')+'</option>';}).join('')+
+						'</select> de <select id="mobileGodBuilding" class="mobileModSelect">'+
+							Game.ObjectsById.filter(function(b){return ['Wizard tower','Temple','Bank'].indexOf(b.name)<0;}).map(function(b){return '<option value="'+b.name+'">'+b.dname+'</option>';}).join('')+
+						'</select></div>'+
+						'<div id="mobileGodStatus" style="font-size:11px;margin:4px 0px;"></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Vende al empezar el combo y recompra al terminar Devastation (10 s). Recomprar cuesta más de lo que te devuelve. No vende si dejaría incompleta la reserva elegida en Mejor compra.</div>'+
 						'</div></div>'+
 						modSectionStart('bestbuy','Mejor compra')+
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
@@ -3823,6 +3850,18 @@ if ('serviceWorker' in navigator)
 				head.parentNode.classList.toggle('mobileModClosed',collapseState[stateKey]);
 				head.querySelector('.mobileModArrow').textContent=collapseState[stateKey]?'›':'⌄';
 			});
+		});
+		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok']].forEach(function(pair)
+		{
+			var button=document.getElementById(pair[0]);
+			if (button) button.addEventListener('click',function(e){e.preventDefault();api.toggleShimmer(pair[1]);});
+		});
+		[['mobileGodBuilding','godBuilding'],['mobileGodAmount','godAmount']].forEach(function(pair)
+		{
+			var select=document.getElementById(pair[0]);
+			if (!select) return;
+			select.value=config[pair[1]];
+			select.addEventListener('change',function(){config[pair[1]]=pair[1]==='godAmount'?parseInt(this.value,10)||0:this.value;godNote='';saveConfig();updateGodStatus();});
 		});
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.addEventListener('click',function(e){e.preventDefault();bestBuyReserve=(bestBuyReserve+1)%bestBuyReserves.length;try{localStorage.setItem('CookieClickerMobileBestBuyReserve',bestBuyReserve);}catch(err){}refreshPanel();});
@@ -4037,7 +4076,7 @@ if ('serviceWorker' in navigator)
 			// Cuando alcance el precio, compra ese objetivo aunque cambie a azul.
 			if (!bestBuyAutoUpgrade) bestBuyAutoTarget=null;
 			else if (!bestBuyAutoTarget && canAutoBuy(bestPending)) bestBuyAutoTarget={building:bestPending.building||null,upgrade:bestPending.upgrade||null,bulk:bestPending.bulk||0};
-			if (bestBuyAutoUpgrade && bestBuyAutoTarget)
+			if (bestBuyAutoUpgrade && bestBuyAutoTarget && !godPending)
 			{
 				for (var t=0;t<candidates.length;t++)
 				{
@@ -4063,7 +4102,7 @@ if ('serviceWorker' in navigator)
 				}
 			}
 			// Compra azul: la mejor que ya se puede pagar, salvo que se esté ahorrando para la morada.
-			if (bestBuyAutoBlue && !(bestBuyAutoUpgrade && bestBuyAutoTarget))
+			if (bestBuyAutoBlue && !godPending && !(bestBuyAutoUpgrade && bestBuyAutoTarget))
 			{
 				var blue=null;
 				for (var a=0;a<candidates.length;a++)
@@ -4172,12 +4211,96 @@ if ('serviceWorker' in navigator)
 		window.addEventListener('blur',function(){held=false;});
 	}
 
+	// Click Frenzy o Dragonflight activos.
+	function clickBuff()
+	{
+		for (var name in Game.buffs)
+		{
+			var type=Game.buffs[name].type;
+			if (type && (type.name==='click frenzy' || type.name==='dragonflight')) return Game.buffs[name];
+		}
+		return null;
+	}
+
+	function saveGodPending(pending)
+	{
+		godPending=pending;
+		try
+		{
+			if (pending) localStorage.setItem('CookieClickerMobileGodzamok',JSON.stringify(pending));
+			else localStorage.removeItem('CookieClickerMobileGodzamok');
+		}catch(e){}
+	}
+
+	function updateGodStatus()
+	{
+		var status=document.getElementById('mobileGodStatus');
+		if (!status || !window.Game || !Game.ready) return;
+		var temple=Game.Objects['Temple'];
+		var text;
+		if (!Game.hasGod || !(temple.level>0)) text='Te falta: tener un Templo, subirlo a nivel 1 con un terrón de azúcar y poner a Godzamok en el Panteón.';
+		else if (!Game.hasGod('ruin')) text='Te falta: poner a Godzamok en una ranura del Panteón.';
+		else text='Listo: Godzamok está en la ranura de '+['diamante','rubí','jade'][Game.hasGod('ruin')-1]+'.';
+		if (config.godzamok && !config.comboClick && !(config.enabled && config.mode==='auto')) text+=' Activa Autoclicker en combos para que venda.';
+		if (godPending) text+=' Pendiente de recomprar: '+Game.Objects[godPending.name].dname+' (hasta '+godPending.amount+').';
+		else if (godNote) text+=' '+godNote;
+		status.textContent=text;
+	}
+
+	function godzamokLoop()
+	{
+		if (!window.Game || !Game.ready || Game.OnAscend || Game.AscendTimer>0) return;
+		var devastation=Game.hasBuff('Devastation');
+		if (godPending)
+		{
+			var sold=Game.Objects[godPending.name];
+			if (!sold || godPending.run!==Game.startDate) {saveGodPending(null);return;}
+			if (devastation) return;
+			if (sold.amount<godPending.amount)
+			{
+				// buy() vende si la tienda está en modo venta, así que se cambia un momento.
+				var mode=Game.buyMode;
+				Game.buyMode=1;
+				sold.buy(godPending.amount-sold.amount);
+				Game.buyMode=mode;
+				Game.storeToRefresh=1;
+			}
+			if (sold.amount>=godPending.amount) saveGodPending(null);
+			return;
+		}
+		var buff=clickBuff();
+		if (!config.godzamok || document.hidden || devastation || !buff || buff===godBuff || buff.time<Game.fps*5) return;
+		if (!Game.hasGod || !Game.hasGod('ruin')) return;
+		// Sin clics, vender no sirve de nada.
+		if (!config.comboClick && !(config.enabled && (config.mode==='auto' || held))) return;
+		var building=Game.Objects[config.godBuilding];
+		if (!building) return;
+		var owned=building.amount;
+		var count=Math.min(config.godAmount||owned,owned-1);
+		if (count<=0) return;
+		var refund=building.getReverseSumPrice(count);
+		building.amount=owned-count;
+		var rebuy=building.getSumPrice(count);
+		building.amount=owned;
+		if (Game.cookies+refund-rebuy<Game.unbuffedCps*bestBuyReserves[bestBuyReserve].seconds)
+		{
+			godNote='No vendió en el último combo para no tocar la reserva.';
+			return;
+		}
+		godBuff=buff;
+		godNote='';
+		saveGodPending({name:building.name,amount:owned,run:Game.startDate});
+		building.sell(count,1);
+		Game.storeToRefresh=1;
+	}
+
 	function clickLoop()
 	{
-		if (!config.enabled || document.hidden || !window.Game || !Game.ready || Game.OnAscend) return;
-		if (config.mode==='hold' && !held) return;
+		if (document.hidden || !window.Game || !Game.ready || Game.OnAscend) return;
+		var combo=config.comboClick && !!clickBuff();
+		if (!combo && (!config.enabled || (config.mode==='hold' && !held))) return;
 		var now=Date.now();
-		var interval=1000/config.speed;
+		var interval=1000/(combo?50:config.speed);
 		// El juego descarta los clics separados por menos de 20 ms.
 		if (now-lastClick<interval || now-Game.lastClick<20) return;
 		// Avanzar por intervalos exactos evita perder velocidad por el redondeo del temporizador.
@@ -4226,6 +4349,7 @@ if ('serviceWorker' in navigator)
 			'#bigCookie{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}'+
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
+			'.mobileModSelect{background:#111;color:#fff;border:1px solid #875526;border-radius:4px;padding:5px;max-width:130px;font-size:13px;}'+
 			'.mobileModSection{border-top:1px solid rgba(255,255,255,.15);}'+
 			'.mobileModSection:first-child{border-top:none;}'+
 			'.mobileModHead{display:flex;justify-content:center;align-items:center;gap:8px;padding:10px 4px;cursor:pointer;font-size:13px;font-weight:bold;}'+
@@ -4274,6 +4398,8 @@ if ('serviceWorker' in navigator)
 	setInterval(clickLoop,10);
 	setInterval(shimmerLoop,250);
 	setInterval(comboLoop,500);
+	setInterval(godzamokLoop,250);
+	setInterval(updateGodStatus,1000);
 	setInterval(bindHoldMode,500);
 	setInterval(bestBuyLoop,2500);
 	setInterval(updateReserveInfo,1000);
