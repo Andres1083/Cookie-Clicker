@@ -3625,7 +3625,7 @@ if ('serviceWorker' in navigator)
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,legacySell:false,legacyEgg:false,eggProtect:true,comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,legacySell:false,legacyEgg:false,eggProtect:true,dragonAuto:false,dragonAura1:'Radiant Appetite',dragonAura2:'Breath of Milk',santaAuto:false,seasonAuto:false,comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3702,6 +3702,11 @@ if ('serviceWorker' in navigator)
 				config.legacyAlert=parsed.legacyAlert!==false;
 				config.legacyAuto=!!parsed.legacyAuto;
 				config.legacySell=!!parsed.legacySell;
+				config.dragonAuto=!!parsed.dragonAuto;
+				config.santaAuto=!!parsed.santaAuto;
+				config.seasonAuto=!!parsed.seasonAuto;
+				if (typeof parsed.dragonAura1==='string') config.dragonAura1=parsed.dragonAura1;
+				if (typeof parsed.dragonAura2==='string') config.dragonAura2=parsed.dragonAura2;
 				config.legacyEgg=!!parsed.legacyEgg;
 				config.eggProtect=parsed.eggProtect!==false;
 				config.comboClick=!!parsed.comboClick;
@@ -3774,7 +3779,7 @@ if ('serviceWorker' in navigator)
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.textContent='Reserva: '+bestBuyReserves[bestBuyReserve].label;
 		updateReserveInfo();
-		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático'],['mobileLegacyAlert','legacyAlert','Aviso de renacimiento'],['mobileLegacyAuto','legacyAuto','Auto comprar árbol celestial']].forEach(function(item)
+		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático'],['mobileLegacyAlert','legacyAlert','Aviso de renacimiento'],['mobileLegacyAuto','legacyAuto','Auto comprar árbol celestial'],['mobileDragonAuto','dragonAuto','Alimentar al dragón'],['mobileSantaAuto','santaAuto','Evolucionar a Papá Noel'],['mobileSeasonAuto','seasonAuto','Rotar eventos']].forEach(function(item)
 		{
 			var button=document.getElementById(item[0]);
 			if (!button) return;
@@ -3784,6 +3789,7 @@ if ('serviceWorker' in navigator)
 		updateGodStatus();
 		updateLegacyStatus();
 		updateEggStatus();
+		eventsLoop(true);
 	}
 
 	// Cada mod va en una sección con flecha; se recuerda cuáles quedaron ocultas.
@@ -3848,6 +3854,28 @@ if ('serviceWorker' in navigator)
 						'<div style="margin:8px 0px 4px;"><a class="option smallFancyButton" id="mobileLegacyAuto"></a></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Compra el árbol celestial al entrar en él, según la guía de la wiki (hasta la ascensión 14). No renace ni reencarna por ti, y las ranuras permanentes las llenas tú.</div>'+
 						'</div></div>'+
+						modSectionStart('dragon','Dragón')+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileDragonAuto"></a></div>'+
+						[['dragonAura1','Aura 1'],['dragonAura2','Aura 2']].map(function(slot)
+						{
+							return '<div style="margin:6px 0px;font-size:12px;">'+slot[1]+' <select class="mobileModSelect mobileAura" data-key="'+slot[0]+'">'+
+								Object.keys(Game.dragonAuras).filter(function(id){return id>0;}).map(function(id){var aura=Game.dragonAuras[id];return '<option value="'+aura.name.replace(/"/g,'&quot;')+'">'+(aura.dname||aura.name)+'</option>';}).join('')+
+							'</select></div>';
+						}).join('')+
+						'<div id="mobileDragonStatus" style="font-size:11px;margin:4px 0px;"></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Lo entrena y le pone las auras elegidas. Vuelve a comprar al momento los edificios que sacrifica, así que ese costo se paga en galletas. La segunda aura se abre al final del entrenamiento.</div>'+
+						'</div></div>'+
+						modSectionStart('santa','Papá Noel')+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileSantaAuto"></a></div>'+
+						'<div id="mobileSantaStatus" style="font-size:11px;margin:4px 0px;"></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Compra el gorro, lo evoluciona y compra sus regalos.</div>'+
+						'</div></div>'+
+						modSectionStart('seasons','Eventos de temporada')+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileSeasonAuto"></a></div>'+
+						'<div id="mobileSeasonStatus" style="font-size:11px;margin:4px 0px;"></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Orden: San Valentín, Navidad, Pascua y Halloween. Compra lo que vaya saliendo y cambia al completar el evento, o tras 30 minutos sin nada nuevo. Para los renos y las doradas activa Recoger automáticamente; los arrugadores se revientan a mano.</div>'+
+						'</div></div>'+
+						'<div style="font-size:10px;opacity:0.65;margin:6px 0px;">Dragón, Papá Noel y eventos respetan la reserva elegida en Mejor compra.</div>'+
 						modSectionStart('bestbuy','Mejor compra')+
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
 						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación morada</label>'+
@@ -3881,7 +3909,7 @@ if ('serviceWorker' in navigator)
 				head.querySelector('.mobileModArrow').textContent=collapseState[stateKey]?'›':'⌄';
 			});
 		});
-		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok'],['mobileLegacyAlert','legacyAlert'],['mobileLegacyAuto','legacyAuto']].forEach(function(pair)
+		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok'],['mobileLegacyAlert','legacyAlert'],['mobileLegacyAuto','legacyAuto'],['mobileDragonAuto','dragonAuto'],['mobileSantaAuto','santaAuto'],['mobileSeasonAuto','seasonAuto']].forEach(function(pair)
 		{
 			var button=document.getElementById(pair[0]);
 			if (button) button.addEventListener('click',function(e){e.preventDefault();api.toggleShimmer(pair[1]);});
@@ -3896,6 +3924,11 @@ if ('serviceWorker' in navigator)
 		Array.prototype.forEach.call(menu.querySelectorAll('.mobileLegacyCheck'),function(box)
 		{
 			box.addEventListener('change',function(){config[box.getAttribute('data-key')]=!!box.checked;saveConfig();updateEggStatus();});
+		});
+		Array.prototype.forEach.call(menu.querySelectorAll('.mobileAura'),function(select)
+		{
+			select.value=config[select.getAttribute('data-key')];
+			select.addEventListener('change',function(){config[select.getAttribute('data-key')]=this.value;saveConfig();});
 		});
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.addEventListener('click',function(e){e.preventDefault();bestBuyReserve=(bestBuyReserve+1)%bestBuyReserves.length;try{localStorage.setItem('CookieClickerMobileBestBuyReserve',bestBuyReserve);}catch(err){}refreshPanel();});
@@ -4549,6 +4582,198 @@ if ('serviceWorker' in navigator)
 		};
 	}
 
+	// --- Dragón, Papá Noel y eventos ---
+	var seasonWatch={season:null,found:-1,since:0};
+
+	function canSpend(cost)
+	{
+		return Game.cookies-cost>=Game.unbuffedCps*bestBuyReserves[bestBuyReserve].seconds && Game.cookies>=cost;
+	}
+
+	function waiting(cost)
+	{
+		return 'Esperando '+Beautify(Math.ceil(cost+Game.unbuffedCps*bestBuyReserves[bestBuyReserve].seconds))+' galletas (costo más reserva).';
+	}
+
+	// El juego abre el panel del dragón o de Santa al mejorarlos; aquí se evita.
+	function quietly(action)
+	{
+		var menu=Game.ToggleSpecialMenu;
+		Game.ToggleSpecialMenu=function(){};
+		try{action();}
+		finally{Game.ToggleSpecialMenu=menu;}
+	}
+
+	function rebuyBuilding(building,count)
+	{
+		var mode=Game.buyMode;
+		Game.buyMode=1;
+		building.buy(count);
+		Game.buyMode=mode;
+		Game.storeToRefresh=1;
+	}
+
+	function rebuyCost(building,count)
+	{
+		var owned=building.amount;
+		building.amount=owned-count;
+		var cost=building.getSumPrice(count);
+		building.amount=owned;
+		return cost;
+	}
+
+	// Ensaya el siguiente nivel sin aplicarlo para saber qué gasta y qué sacrifica.
+	function dragonLevelCost(level)
+	{
+		var result={total:0,sacrificed:[]};
+		var spend=Game.Spend;
+		var unlock=Game.Unlock;
+		var originals=Game.ObjectsById.map(function(building){return building.sacrifice;});
+		try
+		{
+			Game.Spend=function(amount){result.total+=amount;};
+			Game.Unlock=function(){};
+			Game.ObjectsById.forEach(function(building){building.sacrifice=function(count){result.sacrificed.push([building,count]);};});
+			level.buy();
+		}
+		finally
+		{
+			Game.Spend=spend;
+			Game.Unlock=unlock;
+			Game.ObjectsById.forEach(function(building,i){building.sacrifice=originals[i];});
+		}
+		result.sacrificed.forEach(function(item){result.total+=rebuyCost(item[0],item[1]);});
+		return result;
+	}
+
+	// Compra una mejora ya desbloqueada si no toca la reserva.
+	function buyNamed(name)
+	{
+		var upgrade=Game.Upgrades[name];
+		if (!upgrade || upgrade.bought || !upgrade.unlocked || name==='Chocolate egg' || !canSpend(upgrade.getPrice())) return false;
+		upgrade.buy();
+		return !!upgrade.bought;
+	}
+
+	function dragonStep(act)
+	{
+		var egg=Game.Upgrades['A crumbly egg'];
+		if (!egg.bought)
+		{
+			if (!egg.unlocked) return Game.Has('How to bake your dragon')?'El huevo aparece al hornear 1 millón en esta partida.':'Te falta la mejora celestial "'+Game.Upgrades['How to bake your dragon'].dname+'".';
+			if (!canSpend(egg.getPrice())) return waiting(egg.getPrice());
+			if (act) egg.buy();
+			return act?'Comprando el huevo.':'Huevo disponible.';
+		}
+		var known=function(name){var aura=Game.dragonAurasBN[name];return !!aura && Game.dragonLevel>=aura.id+4;};
+		var first=known(config.dragonAura1)?config.dragonAura1:(known(config.dragonAura2)?config.dragonAura2:null);
+		var second=null;
+		if (Game.dragonLevel>=27) second=[config.dragonAura2,config.dragonAura1].filter(function(name){return known(name) && name!==first;})[0]||null;
+		var slots=[['dragonAura',first],['dragonAura2',second]];
+		for (var i=0;i<slots.length;i++)
+		{
+			var name=slots[i][1];
+			if (!name || Game[slots[i][0]]===Game.dragonAurasBN[name].id) continue;
+			// Cambiar de aura cuesta un edificio del tipo más alto, como en el juego.
+			var highest=null;
+			Game.ObjectsById.forEach(function(building){if (building.amount>0) highest=building;});
+			var cost=highest?rebuyCost(highest,1):0;
+			if (!canSpend(cost)) return 'Para poner el aura: '+waiting(cost);
+			if (act)
+			{
+				var other=slots[1-i][0];
+				if (Game[other]===Game.dragonAurasBN[name].id) Game[other]=0;
+				Game[slots[i][0]]=Game.dragonAurasBN[name].id;
+				if (highest) {highest.sacrifice(1);rebuyBuilding(highest,1);}
+				Game.recalculateGains=1;
+				Game.upgradesToRebuild=1;
+			}
+			return act?'Poniendo aura.':'Aura elegida pendiente de poner.';
+		}
+		if (Game.dragonLevel>=Game.dragonLevels.length-1) return 'Dragón totalmente entrenado.';
+		var level=Game.dragonLevels[Game.dragonLevel];
+		var progress='Nivel '+Game.dragonLevel+' de '+(Game.dragonLevels.length-1)+'. ';
+		if (!level.cost()) return progress+'El siguiente necesita: '+level.costStr()+'.';
+		var price=dragonLevelCost(level);
+		if (!canSpend(price.total)) return progress+waiting(price.total);
+		if (act)
+		{
+			quietly(function(){Game.UpgradeDragon();});
+			price.sacrificed.forEach(function(item){rebuyBuilding(item[0],item[1]);});
+		}
+		return progress+(act?'Entrenando.':'Listo para entrenar.');
+	}
+
+	function santaStep(act)
+	{
+		var hat=Game.Upgrades['A festive hat'];
+		if (!hat.bought)
+		{
+			if (!hat.unlocked) return 'El gorro aparece durante la temporada de Navidad.';
+			if (act) buyNamed(hat.name);
+			return canSpend(hat.getPrice())?'Gorro disponible.':waiting(hat.getPrice());
+		}
+		if (act) Game.santaDrops.concat(["Santa's dominion"]).some(buyNamed);
+		if (Game.santaLevel>=14) return 'Papá Noel está al máximo.';
+		var cost=Math.pow(Game.santaLevel+1,Game.santaLevel+1);
+		var progress='Nivel '+Game.santaLevel+' de 14. ';
+		if (!canSpend(cost) || Game.cookies<=cost) return progress+waiting(cost);
+		if (act) quietly(function(){Game.UpgradeSanta();});
+		return progress+(act?'Evolucionando.':'Listo para evolucionar.');
+	}
+
+	function seasonDrops(season)
+	{
+		if (season==='valentines') return Game.heartDrops;
+		if (season==='christmas') return config.santaAuto?Game.reindeerDrops.concat(Game.santaDrops,["Santa's dominion"]):Game.reindeerDrops;
+		if (season==='easter') return Game.easterEggs;
+		if (season==='halloween') return Game.halloweenDrops;
+		return [];
+	}
+
+	function seasonStep(act)
+	{
+		var order=['valentines','christmas','easter','halloween'];
+		var found=function(season){return seasonDrops(season).filter(function(name){return Game.HasUnlocked(name);}).length;};
+		var pending=order.filter(function(season){return found(season)<seasonDrops(season).length;});
+		var summary=order.map(function(season){return Game.seasons[season].name+' '+found(season)+'/'+seasonDrops(season).length;}).join(' · ')+'. ';
+		if (act) order.some(function(season){return seasonDrops(season).some(buyNamed);});
+		if (!Game.Has('Season switcher')) return summary+'Para rotar te falta la mejora celestial "'+Game.Upgrades['Season switcher'].dname+'".';
+		if (!pending.length) return summary+'Todos completos.';
+		var current=Game.season;
+		var count=order.indexOf(current)>=0?found(current):0;
+		if (act && (seasonWatch.season!==current || seasonWatch.found!==count)) seasonWatch={season:current,found:count,since:Date.now()};
+		var stale=Date.now()-seasonWatch.since>30*60*1000;
+		if (pending.indexOf(current)>=0 && !stale) return summary+'Recolectando.';
+		var start=order.indexOf(current);
+		for (var step=1;step<=order.length;step++)
+		{
+			var next=order[(start+step+order.length)%order.length];
+			// Halloween solo avanza con arrugadores (apocalipsis de abuelas).
+			if (next===current || pending.indexOf(next)<0 || (next==='halloween' && !(Game.elderWrath>0))) continue;
+			var trigger=Game.seasons[next].triggerUpgrade;
+			if (!trigger.unlocked || trigger.bought) continue;
+			if (!canSpend(trigger.getPrice())) return summary+'Para cambiar de evento: '+waiting(trigger.getPrice());
+			if (act) trigger.buy();
+			return summary+(act?'Cambiando a ':'Siguiente: ')+Game.seasons[next].name+'.';
+		}
+		return summary+(pending.indexOf(current)>=0?'Recolectando.':(pending.indexOf('halloween')>=0 && !(Game.elderWrath>0)?'Halloween necesita el apocalipsis de las abuelas (arrugadores).':'No hay otro evento disponible ahora.'));
+	}
+
+	// Cada mod hace como mucho una acción por segundo.
+	function eventsLoop(onlyStatus)
+	{
+		if (!window.Game || !Game.ready || Game.OnAscend || Game.AscendTimer>0) return;
+		[['mobileDragonStatus',dragonStep,'dragonAuto'],['mobileSantaStatus',santaStep,'santaAuto'],['mobileSeasonStatus',seasonStep,'seasonAuto']].forEach(function(item)
+		{
+			var act=onlyStatus!==true && config[item[2]] && !godPending;
+			var status=document.getElementById(item[0]);
+			if (!act && !status) return;
+			var text=item[1](act);
+			if (status && status.textContent!==text) status.textContent=text;
+		});
+	}
+
 	function legacyLoop()
 	{
 		if (!window.Game || !Game.ready || document.hidden) return;
@@ -4669,6 +4894,7 @@ if ('serviceWorker' in navigator)
 	setInterval(comboLoop,500);
 	setInterval(godzamokLoop,250);
 	setInterval(legacyLoop,1000);
+	setInterval(eventsLoop,1000);
 	var legacyHookTimer=setInterval(function()
 	{
 		if (!window.Game || !Game.ready || !Game.Upgrades['Chocolate egg']) return;
