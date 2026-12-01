@@ -3502,6 +3502,27 @@ STOP THE FANCY
 <script src="main.js?v=20261129a"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="cloud-save.js?v=20261129b"></script>
+<script>
+// Modo sin conexion: registra sw.js y avisa cuando el juego ya quedo guardado.
+if ('serviceWorker' in navigator)
+{
+	navigator.serviceWorker.register('sw.js').catch(function(){});
+	navigator.serviceWorker.ready.then(function()
+	{
+		var timer=setInterval(function()
+		{
+			if (!window.Game || !Game.ready) return;
+			clearInterval(timer);
+			try
+			{
+				if (localStorage.getItem('CookieClickerOfflineReady')) return;
+				localStorage.setItem('CookieClickerOfflineReady','1');
+			}catch(e){}
+			Game.Notify('Listo para jugar sin conexi\u00f3n','Ya puedes abrir el juego en modo avi\u00f3n.',[25,7]);
+		},500);
+	});
+}
+</script>
 
 <script>
 	// En móvil: primer toque consulta; desde el segundo, permite compras consecutivas.
