@@ -3625,7 +3625,7 @@ if ('serviceWorker' in navigator)
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,legacySell:false,legacyEgg:false,eggProtect:true,comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3701,6 +3701,9 @@ if ('serviceWorker' in navigator)
 				config.combo=!!parsed.combo;
 				config.legacyAlert=parsed.legacyAlert!==false;
 				config.legacyAuto=!!parsed.legacyAuto;
+				config.legacySell=!!parsed.legacySell;
+				config.legacyEgg=!!parsed.legacyEgg;
+				config.eggProtect=parsed.eggProtect!==false;
 				config.comboClick=!!parsed.comboClick;
 				config.godzamok=!!parsed.godzamok;
 				// Las configuraciones anteriores pasan a automático.
@@ -3780,6 +3783,7 @@ if ('serviceWorker' in navigator)
 		});
 		updateGodStatus();
 		updateLegacyStatus();
+		updateEggStatus();
 	}
 
 	// Cada mod va en una sección con flecha; se recuerda cuáles quedaron ocultas.
@@ -3789,6 +3793,11 @@ if ('serviceWorker' in navigator)
 		return '<div class="mobileModSection'+(closed?' mobileModClosed':'')+'">'+
 			'<div class="mobileModHead" role="button" data-mod="'+key+'"><span>'+title+'</span><span class="mobileModArrow">'+(closed?'›':'⌄')+'</span></div>'+
 			'<div class="mobileModBody">';
+	}
+
+	function legacyCheckbox(key,label)
+	{
+		return '<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" class="mobileLegacyCheck" data-key="'+key+'"'+(config[key]?' checked':'')+' style="vertical-align:middle;margin-right:5px;"> '+label+'</label>';
 	}
 
 	function addAutoClickerPanel(menu)
@@ -3830,6 +3839,12 @@ if ('serviceWorker' in navigator)
 						modSectionStart('legacy','Legado (renacer)')+
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileLegacyAlert"></a></div>'+
 						'<div id="mobileLegacyStatus" style="font-size:11px;margin:6px 0px;"></div>'+
+						'<div style="margin:10px 0px 4px;font-size:12px;font-weight:bold;">Al confirmar el renacimiento</div>'+
+						legacyCheckbox('legacySell','Vender todos los edificios')+
+						legacyCheckbox('legacyEgg','Usar el huevo de chocolate')+
+						legacyCheckbox('eggProtect','Proteger el huevo (que no se use antes por error)')+
+						'<div id="mobileEggStatus" style="font-size:11px;margin:4px 0px;"></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Primero vende y después usa el huevo, que te da un 5% de las galletas que tengas guardadas.</div>'+
 						'<div style="margin:8px 0px 4px;"><a class="option smallFancyButton" id="mobileLegacyAuto"></a></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Compra el árbol celestial al entrar en él, según la guía de la wiki (hasta la ascensión 14). No renace ni reencarna por ti, y las ranuras permanentes las llenas tú.</div>'+
 						'</div></div>'+
@@ -3877,6 +3892,10 @@ if ('serviceWorker' in navigator)
 			if (!select) return;
 			select.value=config[pair[1]];
 			select.addEventListener('change',function(){config[pair[1]]=pair[1]==='godAmount'?parseInt(this.value,10):this.value;godNote='';saveConfig();updateGodStatus();});
+		});
+		Array.prototype.forEach.call(menu.querySelectorAll('.mobileLegacyCheck'),function(box)
+		{
+			box.addEventListener('change',function(){config[box.getAttribute('data-key')]=!!box.checked;saveConfig();updateEggStatus();});
 		});
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.addEventListener('click',function(e){e.preventDefault();bestBuyReserve=(bestBuyReserve+1)%bestBuyReserves.length;try{localStorage.setItem('CookieClickerMobileBestBuyReserve',bestBuyReserve);}catch(err){}refreshPanel();});
@@ -4477,6 +4496,59 @@ if ('serviceWorker' in navigator)
 		return bought;
 	}
 
+	function updateEggStatus()
+	{
+		var status=document.getElementById('mobileEggStatus');
+		if (!status || !window.Game || !Game.ready) return;
+		var egg=Game.Upgrades['Chocolate egg'];
+		var text=egg.bought?'Huevo: ya lo usaste en esta partida.':
+			!egg.unlocked?'Huevo: todavía no lo tienes en esta partida (aparece durante la temporada de Pascua).':
+			'Huevo: disponible'+(config.eggProtect?' y protegido.':', sin protección.');
+		if (status.textContent!==text) status.textContent=text;
+	}
+
+	// Venta y huevo justo al confirmar "Renacer", y bloqueo del huevo el resto del tiempo.
+	function installLegacyHooks()
+	{
+		var egg=Game.Upgrades['Chocolate egg'];
+		var usingEgg=false;
+		var originalBuy=egg.buy;
+		egg.buy=function()
+		{
+			if (config.eggProtect && !usingEgg && !this.bought)
+			{
+				Game.Notify('Huevo de chocolate protegido','Se guarda para el renacimiento. Si quieres usarlo ya, quita la protección en Opciones, Mods, Legado.',this.icon,4);
+				return 0;
+			}
+			return originalBuy.apply(this,arguments);
+		};
+		var originalAscend=Game.Ascend;
+		Game.Ascend=function(confirmed)
+		{
+			if (confirmed && !Game.OnAscend && !Game.AscendTimer)
+			{
+				try
+				{
+					if (config.legacySell)
+					{
+						// Anula una recompra pendiente de Godzamok.
+						saveGodPending(null);
+						Game.ObjectsById.forEach(function(building){if (building.amount>0) building.sell(building.amount,1);});
+					}
+					if (config.legacyEgg && egg.unlocked && !egg.bought)
+					{
+						usingEgg=true;
+						egg.buy(1);
+						if (!egg.bought) Game.Notify('No se pudo usar el huevo','No alcanzaban las galletas para comprarlo.',egg.icon);
+					}
+				}
+				catch(e){console.error(e);}
+				finally{usingEgg=false;}
+			}
+			return originalAscend.apply(this,arguments);
+		};
+	}
+
 	function legacyLoop()
 	{
 		if (!window.Game || !Game.ready || document.hidden) return;
@@ -4495,6 +4567,7 @@ if ('serviceWorker' in navigator)
 		if (Game.AscendTimer>0) return;
 		var info=legacyInfo();
 		updateLegacyStatus(info);
+		updateEggStatus();
 		if (!config.legacyAlert || !info.ready) return;
 		var key=Game.startDate+':'+info.stage+':'+Game.resets;
 		try
@@ -4596,6 +4669,12 @@ if ('serviceWorker' in navigator)
 	setInterval(comboLoop,500);
 	setInterval(godzamokLoop,250);
 	setInterval(legacyLoop,1000);
+	var legacyHookTimer=setInterval(function()
+	{
+		if (!window.Game || !Game.ready || !Game.Upgrades['Chocolate egg']) return;
+		clearInterval(legacyHookTimer);
+		installLegacyHooks();
+	},250);
 	setInterval(goldenBarLoop,200);
 	setInterval(updateGodStatus,1000);
 	setInterval(bindHoldMode,500);
