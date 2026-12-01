@@ -4505,6 +4505,27 @@ if ('serviceWorker' in navigator)
 		Game.Notify('\u00a1Ya puedes renacer!','Tienes '+Beautify(info.prestige)+' de legado, suficiente para la recomendación de la guía. Toca Legado cuando quieras.',[19,7]);
 	}
 
+	// Barra de la próxima galleta dorada. La hora exacta es al azar: la barra se vacía
+	// en el momento en que ya habrá salido 95 de cada 100 veces, y pasa a naranja
+	// desde que puede aparecer.
+	function goldenBarLoop()
+	{
+		var counter=document.getElementById('cookies');
+		if (!counter || !window.Game || !Game.ready) return;
+		var golden=Game.shimmerTypes['golden'];
+		var left=0;
+		var possible=false;
+		var range=golden.maxTime-golden.minTime;
+		if (!golden.spawned && golden.spawnConditions() && range>0)
+		{
+			var end=golden.minTime+range*Math.min(1,Math.pow(18/range,1/6));
+			left=Math.max(0.01,1-golden.time/end);
+			possible=golden.time>golden.minTime;
+		}
+		counter.style.setProperty('--golden',left.toFixed(4));
+		counter.style.setProperty('--golden-color',possible?'#ff8c1a':'#ffd21f');
+	}
+
 	function installStyles()
 	{
 		if (document.getElementById('mobileAutoClickerStyles')) return;
@@ -4516,6 +4537,7 @@ if ('serviceWorker' in navigator)
 			'#bigCookie{touch-action:none;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;}'+
 			'.mobilePrefsCollapsed>:not(.title){display:none!important;}'+
 			'.mobileAutoClickerBlock input[type=range]{accent-color:#9cf;}'+
+			'#cookies::after{content:"";display:block;height:2px;margin:4px 0 0 10%;width:calc(80% * var(--golden,0));background:var(--golden-color,#ffd21f);box-shadow:0 0 4px var(--golden-color,#ffd21f);}'+
 			'.mobileModSelect{background:#111;color:#fff;border:1px solid #875526;border-radius:4px;padding:5px;max-width:130px;font-size:13px;}'+
 			'.mobileModSection{border-top:1px solid rgba(255,255,255,.15);}'+
 			'.mobileModSection:first-child{border-top:none;}'+
@@ -4567,6 +4589,7 @@ if ('serviceWorker' in navigator)
 	setInterval(comboLoop,500);
 	setInterval(godzamokLoop,250);
 	setInterval(legacyLoop,1000);
+	setInterval(goldenBarLoop,200);
 	setInterval(updateGodStatus,1000);
 	setInterval(bindHoldMode,500);
 	setInterval(bestBuyLoop,2500);
