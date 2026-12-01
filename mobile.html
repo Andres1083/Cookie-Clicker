@@ -3601,7 +3601,16 @@ if ('serviceWorker' in navigator)
 			e.preventDefault();
 			e.stopPropagation();
 			e.stopImmediatePropagation();
+			// El juego no llega a ver este final de toque: sin esto cree que el dedo sigue
+			// apoyado y no muestra la información de la siguiente mejora.
+			if (window.Game) Game.mouseDown=0;
 			showInspectHint();
+		},true);
+
+		// Si iOS cancela el toque (por ejemplo al deslizar) tampoco llega el final.
+		document.addEventListener('touchcancel',function()
+		{
+			if (window.Game) Game.mouseDown=0;
 		},true);
 
 		document.addEventListener('click',function(e)
