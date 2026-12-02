@@ -3625,7 +3625,7 @@ if ('serviceWorker' in navigator)
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,legacySell:false,legacyEgg:false,eggProtect:true,dragonAuto:false,dragonAura1:'Radiant Appetite',dragonAura2:'Breath of Milk',santaAuto:false,seasonAuto:false,comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,legacySell:false,legacyEgg:false,eggProtect:true,dragonAuto:false,dragonAura1:'Radiant Appetite',dragonAura2:'Breath of Milk',santaAuto:false,seasonAuto:false,gardenHarvest:false,gardenPlant:false,gardenSeed:'bakeberry',comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3705,6 +3705,9 @@ if ('serviceWorker' in navigator)
 				config.dragonAuto=!!parsed.dragonAuto;
 				config.santaAuto=!!parsed.santaAuto;
 				config.seasonAuto=!!parsed.seasonAuto;
+				config.gardenHarvest=!!parsed.gardenHarvest;
+				config.gardenPlant=!!parsed.gardenPlant;
+				if (typeof parsed.gardenSeed==='string') config.gardenSeed=parsed.gardenSeed;
 				if (typeof parsed.dragonAura1==='string') config.dragonAura1=parsed.dragonAura1;
 				if (typeof parsed.dragonAura2==='string') config.dragonAura2=parsed.dragonAura2;
 				config.legacyEgg=!!parsed.legacyEgg;
@@ -3779,7 +3782,7 @@ if ('serviceWorker' in navigator)
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.textContent='Reserva: '+bestBuyReserves[bestBuyReserve].label;
 		updateReserveInfo();
-		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático'],['mobileLegacyAlert','legacyAlert','Aviso de renacimiento'],['mobileLegacyAuto','legacyAuto','Auto comprar árbol celestial'],['mobileDragonAuto','dragonAuto','Alimentar al dragón'],['mobileSantaAuto','santaAuto','Evolucionar a Papá Noel'],['mobileSeasonAuto','seasonAuto','Rotar eventos']].forEach(function(item)
+		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático'],['mobileLegacyAlert','legacyAlert','Aviso de renacimiento'],['mobileLegacyAuto','legacyAuto','Auto comprar árbol celestial'],['mobileDragonAuto','dragonAuto','Alimentar al dragón'],['mobileSantaAuto','santaAuto','Evolucionar a Papá Noel'],['mobileSeasonAuto','seasonAuto','Rotar eventos'],['mobileGardenHarvest','gardenHarvest','Cosechar plantas maduras'],['mobileGardenPlant','gardenPlant','Sembrar huecos']].forEach(function(item)
 		{
 			var button=document.getElementById(item[0]);
 			if (!button) return;
@@ -3875,7 +3878,14 @@ if ('serviceWorker' in navigator)
 						'<div id="mobileSeasonStatus" style="font-size:11px;margin:4px 0px;"></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Orden: San Valentín, Navidad, Pascua y Halloween. Compra lo que vaya saliendo y cambia al completar el evento, o tras 30 minutos sin nada nuevo. Para los renos y las doradas activa Recoger automáticamente; los arrugadores se revientan a mano.</div>'+
 						'</div></div>'+
-						'<div style="font-size:10px;opacity:0.65;margin:6px 0px;">Dragón, Papá Noel y eventos respetan la reserva elegida en Mejor compra.</div>'+
+						modSectionStart('garden','Jardín')+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileGardenHarvest"></a></div>'+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileGardenPlant"></a></div>'+
+						'<div style="margin:6px 0px;font-size:12px;">Semilla <select class="mobileModSelect" id="mobileGardenSeed"></select></div>'+
+						'<div id="mobileGardenStatus" style="font-size:11px;margin:4px 0px;"></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Cosecha solo plantas maduras (no las inmortales) y siembra la semilla elegida en los huecos. Si esa semilla no está desbloqueada usa trigo.</div>'+
+						'</div></div>'+
+						'<div style="font-size:10px;opacity:0.65;margin:6px 0px;">Dragón, Papá Noel, eventos y jardín respetan la reserva elegida en Mejor compra.</div>'+
 						modSectionStart('bestbuy','Mejor compra')+
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
 						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación morada</label>'+
@@ -3909,7 +3919,7 @@ if ('serviceWorker' in navigator)
 				head.querySelector('.mobileModArrow').textContent=collapseState[stateKey]?'›':'⌄';
 			});
 		});
-		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok'],['mobileLegacyAlert','legacyAlert'],['mobileLegacyAuto','legacyAuto'],['mobileDragonAuto','dragonAuto'],['mobileSantaAuto','santaAuto'],['mobileSeasonAuto','seasonAuto']].forEach(function(pair)
+		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok'],['mobileLegacyAlert','legacyAlert'],['mobileLegacyAuto','legacyAuto'],['mobileDragonAuto','dragonAuto'],['mobileSantaAuto','santaAuto'],['mobileSeasonAuto','seasonAuto'],['mobileGardenHarvest','gardenHarvest'],['mobileGardenPlant','gardenPlant']].forEach(function(pair)
 		{
 			var button=document.getElementById(pair[0]);
 			if (button) button.addEventListener('click',function(e){e.preventDefault();api.toggleShimmer(pair[1]);});
@@ -3930,6 +3940,8 @@ if ('serviceWorker' in navigator)
 			select.value=config[select.getAttribute('data-key')];
 			select.addEventListener('change',function(){config[select.getAttribute('data-key')]=this.value;saveConfig();});
 		});
+		var seedSelect=document.getElementById('mobileGardenSeed');
+		if (seedSelect) seedSelect.addEventListener('change',function(){config.gardenSeed=this.value;saveConfig();});
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.addEventListener('click',function(e){e.preventDefault();bestBuyReserve=(bestBuyReserve+1)%bestBuyReserves.length;try{localStorage.setItem('CookieClickerMobileBestBuyReserve',bestBuyReserve);}catch(err){}refreshPanel();});
 		if (autoBlue) autoBlue.addEventListener('change',function(){bestBuyAutoBlue=!!this.checked;try{localStorage.setItem('CookieClickerMobileBestBuyAutoBlue',bestBuyAutoBlue?'1':'0');}catch(e){}});
@@ -4722,6 +4734,51 @@ if ('serviceWorker' in navigator)
 		return progress+(act?'Evolucionando.':'Listo para evolucionar.');
 	}
 
+	function gardenStep(act)
+	{
+		var farm=Game.Objects['Farm'];
+		var M=farm.minigame;
+		if (!farm.minigameLoaded || !M || !M.plot) return farm.level>0?'El jardín aún está cargando.':'Necesitas la Granja en nivel 1.';
+		var select=document.getElementById('mobileGardenSeed');
+		var seeds=Object.keys(M.plants).filter(function(key){return M.plants[key].unlocked;});
+		if (select && select.options.length!==seeds.length)
+		{
+			select.innerHTML=seeds.map(function(key){return '<option value="'+key+'">'+M.plants[key].name+'</option>';}).join('');
+			select.value=config.gardenSeed;
+		}
+		if (M.freeze) return 'El jardín está congelado.';
+		var seed=M.plants[config.gardenSeed];
+		if (!seed || !seed.unlocked) seed=M.plants['bakerWheat'];
+		var mature=0,empty=0,planted=0,short=false;
+		for (var y=0;y<6;y++) for (var x=0;x<6;x++)
+		{
+			if (!M.isTileUnlocked(x,y)) continue;
+			var tile=M.plot[y][x];
+			if (config.gardenHarvest && tile[0]>0)
+			{
+				var plant=M.plantsById[tile[0]-1];
+				if (tile[1]>=plant.mature && !plant.immortal)
+				{
+					mature++;
+					if (act) {M.harvest(x,y);tile=M.plot[y][x];}
+				}
+			}
+			if (tile[0]===0)
+			{
+				empty++;
+				if (act && config.gardenPlant)
+				{
+					var cost=M.getCost(seed);
+					if (canSpend(cost)) {M.plot[y][x]=[seed.id+1,0];Game.Spend(cost);M.toRebuild=true;M.toCompute=true;planted++;}
+					else short=true;
+				}
+			}
+		}
+		var text='Maduras: '+mature+' · Huecos: '+empty+' · Semilla: '+seed.name+'.';
+		if (short) text+=' Sin galletas para sembrar (costo más reserva).';
+		return text;
+	}
+
 	function seasonDrops(season)
 	{
 		if (season==='valentines') return Game.heartDrops;
@@ -4764,9 +4821,9 @@ if ('serviceWorker' in navigator)
 	function eventsLoop(onlyStatus)
 	{
 		if (!window.Game || !Game.ready || Game.OnAscend || Game.AscendTimer>0) return;
-		[['mobileDragonStatus',dragonStep,'dragonAuto'],['mobileSantaStatus',santaStep,'santaAuto'],['mobileSeasonStatus',seasonStep,'seasonAuto']].forEach(function(item)
+		[['mobileDragonStatus',dragonStep,'dragonAuto'],['mobileSantaStatus',santaStep,'santaAuto'],['mobileSeasonStatus',seasonStep,'seasonAuto'],['mobileGardenStatus',gardenStep,'garden']].forEach(function(item)
 		{
-			var act=onlyStatus!==true && config[item[2]] && !godPending;
+			var act=onlyStatus!==true && (item[2]==='garden'?(config.gardenHarvest||config.gardenPlant):config[item[2]]) && !godPending;
 			var status=document.getElementById(item[0]);
 			if (!act && !status) return;
 			var text=item[1](act);
