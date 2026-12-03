@@ -3625,7 +3625,7 @@ if ('serviceWorker' in navigator)
 /* MOBILE AUTOCLICKER AND COLLAPSIBLE OPTIONS */
 (function()
 {
-	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,legacySell:false,legacyEgg:false,eggProtect:true,dragonAuto:false,dragonAura1:'Radiant Appetite',dragonAura2:'Breath of Milk',santaAuto:false,seasonAuto:false,gardenHarvest:false,gardenPlant:false,gardenSeed:'bakeberry',comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
+	var config={enabled:false,mode:'auto',speed:10,golden:false,wrath:false,reindeer:false,combo:false,legacyAlert:true,legacyAuto:false,legacySell:false,legacyEgg:false,eggProtect:true,dragonAuto:false,dragonAura1:'Radiant Appetite',dragonAura2:'Breath of Milk',santaAuto:false,seasonAuto:false,gardenHarvest:false,bankTrade:false,bankBrokers:false,gardenPlant:false,gardenSeed:'bakeberry',comboClick:false,godzamok:false,godBuilding:'auto',godAmount:-1,godVersion:2};
 	var held=false;
 	var lastClick=0;
 	var collapseState={};
@@ -3706,6 +3706,8 @@ if ('serviceWorker' in navigator)
 				config.santaAuto=!!parsed.santaAuto;
 				config.seasonAuto=!!parsed.seasonAuto;
 				config.gardenHarvest=!!parsed.gardenHarvest;
+				config.bankTrade=!!parsed.bankTrade;
+				config.bankBrokers=!!parsed.bankBrokers;
 				config.gardenPlant=!!parsed.gardenPlant;
 				if (typeof parsed.gardenSeed==='string') config.gardenSeed=parsed.gardenSeed;
 				if (typeof parsed.dragonAura1==='string') config.dragonAura1=parsed.dragonAura1;
@@ -3782,7 +3784,7 @@ if ('serviceWorker' in navigator)
 		var reserveButton=document.getElementById('mobileBestBuyReserve');
 		if (reserveButton) reserveButton.textContent='Reserva: '+bestBuyReserves[bestBuyReserve].label;
 		updateReserveInfo();
-		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático'],['mobileLegacyAlert','legacyAlert','Aviso de renacimiento'],['mobileLegacyAuto','legacyAuto','Auto comprar árbol celestial'],['mobileDragonAuto','dragonAuto','Alimentar al dragón'],['mobileSantaAuto','santaAuto','Evolucionar a Papá Noel'],['mobileSeasonAuto','seasonAuto','Rotar eventos'],['mobileGardenHarvest','gardenHarvest','Cosechar plantas maduras'],['mobileGardenPlant','gardenPlant','Sembrar huecos']].forEach(function(item)
+		[['mobileComboClick','comboClick','Autoclicker en combos'],['mobileGodToggle','godzamok','Godzamok automático'],['mobileLegacyAlert','legacyAlert','Aviso de renacimiento'],['mobileLegacyAuto','legacyAuto','Auto comprar árbol celestial'],['mobileDragonAuto','dragonAuto','Alimentar al dragón'],['mobileSantaAuto','santaAuto','Evolucionar a Papá Noel'],['mobileSeasonAuto','seasonAuto','Rotar eventos'],['mobileGardenHarvest','gardenHarvest','Cosechar plantas maduras'],['mobileGardenPlant','gardenPlant','Sembrar huecos'],['mobileBankTrade','bankTrade','Comprar y vender acciones'],['mobileBankBrokers','bankBrokers','Contratar corredores']].forEach(function(item)
 		{
 			var button=document.getElementById(item[0]);
 			if (!button) return;
@@ -3885,7 +3887,13 @@ if ('serviceWorker' in navigator)
 						'<div id="mobileGardenStatus" style="font-size:11px;margin:4px 0px;"></div>'+
 						'<div style="font-size:10px;opacity:0.65;">Cosecha solo plantas maduras (no las inmortales) y siembra la semilla elegida en los huecos. Si esa semilla no está desbloqueada usa trigo.</div>'+
 						'</div></div>'+
-						'<div style="font-size:10px;opacity:0.65;margin:6px 0px;">Dragón, Papá Noel, eventos y jardín respetan la reserva elegida en Mejor compra.</div>'+
+						modSectionStart('bank','Bolsa (Banco)')+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBankTrade"></a></div>'+
+						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBankBrokers"></a></div>'+
+						'<div id="mobileBankStatus" style="font-size:11px;margin:4px 0px;"></div>'+
+						'<div style="font-size:10px;opacity:0.65;">Compra una acción cuando baja a menos del 60 % de su valor de reposo y deja de caer, y vende cuando sube a más del 130 % y deja de subir (o al doble). Nunca vende con pérdida por debajo de lo que pagó más las comisiones. Cada compra usa como máximo el 25 % de tus galletas libres. Requiere el Banco en nivel 1.</div>'+
+						'</div></div>'+
+						'<div style="font-size:10px;opacity:0.65;margin:6px 0px;">Dragón, Papá Noel, eventos, jardín y bolsa respetan la reserva elegida en Mejor compra.</div>'+
 						modSectionStart('bestbuy','Mejor compra')+
 						'<div style="margin:4px 0px;"><a class="option smallFancyButton" id="mobileBestBuyToggle">Mejor compra: DESACTIVADA</a></div>'+
 						'<label style="display:block;margin:8px 0px;font-size:12px;cursor:pointer;"><input type="checkbox" id="mobileBestBuyAutoUpgrade" style="vertical-align:middle;margin-right:5px;"> Auto comprar recomendación morada</label>'+
@@ -3919,7 +3927,7 @@ if ('serviceWorker' in navigator)
 				head.querySelector('.mobileModArrow').textContent=collapseState[stateKey]?'›':'⌄';
 			});
 		});
-		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok'],['mobileLegacyAlert','legacyAlert'],['mobileLegacyAuto','legacyAuto'],['mobileDragonAuto','dragonAuto'],['mobileSantaAuto','santaAuto'],['mobileSeasonAuto','seasonAuto'],['mobileGardenHarvest','gardenHarvest'],['mobileGardenPlant','gardenPlant']].forEach(function(pair)
+		[['mobileComboClick','comboClick'],['mobileGodToggle','godzamok'],['mobileLegacyAlert','legacyAlert'],['mobileLegacyAuto','legacyAuto'],['mobileDragonAuto','dragonAuto'],['mobileSantaAuto','santaAuto'],['mobileSeasonAuto','seasonAuto'],['mobileGardenHarvest','gardenHarvest'],['mobileGardenPlant','gardenPlant'],['mobileBankTrade','bankTrade'],['mobileBankBrokers','bankBrokers']].forEach(function(pair)
 		{
 			var button=document.getElementById(pair[0]);
 			if (button) button.addEventListener('click',function(e){e.preventDefault();api.toggleShimmer(pair[1]);});
@@ -4779,6 +4787,44 @@ if ('serviceWorker' in navigator)
 		return text;
 	}
 
+	function bankStep(act)
+	{
+		var bank=Game.Objects['Bank'];
+		var M=bank.minigame;
+		if (!bank.minigameLoaded || !M || !M.goodsById) return bank.level>0?'La bolsa aún está cargando.':'Necesitas el Banco en nivel 1 (terrón de azúcar).';
+		var overhead=1+0.01*(20*Math.pow(0.95,M.brokers));
+		var reserve=Game.unbuffedCps*bestBuyReserves[bestBuyReserve].seconds;
+		var brokerNote='';
+		if (config.bankBrokers && M.brokers<M.getMaxBrokers())
+		{
+			var price=M.getBrokerPrice();
+			if (canSpend(price)) {if (act) {Game.Spend(price);M.brokers+=1;}}
+			else brokerNote=' Próximo corredor: '+waiting(price);
+		}
+		var held=0,sold=0,bought=0;
+		M.goodsById.forEach(function(good,id)
+		{
+			held+=good.stock;
+			if (!act || !config.bankTrade) return;
+			var rest=M.getRestingVal(id);
+			var delta=M.goodDelta(id);
+			if (good.stock>0 && good.last!==1)
+			{
+				var floor=good.prev>0?good.prev*overhead*1.1:0;
+				if ((good.val>=rest*1.3 && delta<=0 && good.val>=floor) || good.val>=rest*2)
+					if (M.sellGood(id,10000)) sold++;
+			}
+			else if (good.val<=rest*0.6 && delta>=0 && good.last!==2)
+			{
+				var cost=Game.cookiesPsRawHighest*good.val*overhead;
+				var free=Game.cookies-reserve;
+				var amount=Math.floor(free*0.25/cost);
+				if (cost>0 && amount>0 && M.buyGood(id,amount)) bought++;
+			}
+		});
+		return 'Corredores: '+M.brokers+'/'+M.getMaxBrokers()+' · Acciones guardadas: '+Beautify(held)+' · Ganancia: '+Beautify(M.profit)+' $.'+brokerNote;
+	}
+
 	function seasonDrops(season)
 	{
 		if (season==='valentines') return Game.heartDrops;
@@ -4821,9 +4867,9 @@ if ('serviceWorker' in navigator)
 	function eventsLoop(onlyStatus)
 	{
 		if (!window.Game || !Game.ready || Game.OnAscend || Game.AscendTimer>0) return;
-		[['mobileDragonStatus',dragonStep,'dragonAuto'],['mobileSantaStatus',santaStep,'santaAuto'],['mobileSeasonStatus',seasonStep,'seasonAuto'],['mobileGardenStatus',gardenStep,'garden']].forEach(function(item)
+		[['mobileDragonStatus',dragonStep,'dragonAuto'],['mobileSantaStatus',santaStep,'santaAuto'],['mobileSeasonStatus',seasonStep,'seasonAuto'],['mobileGardenStatus',gardenStep,'garden'],['mobileBankStatus',bankStep,'bank']].forEach(function(item)
 		{
-			var act=onlyStatus!==true && (item[2]==='garden'?(config.gardenHarvest||config.gardenPlant):config[item[2]]) && !godPending;
+			var act=onlyStatus!==true && (item[2]==='garden'?(config.gardenHarvest||config.gardenPlant):item[2]==='bank'?(config.bankTrade||config.bankBrokers):config[item[2]]) && !godPending;
 			var status=document.getElementById(item[0]);
 			if (!act && !status) return;
 			var text=item[1](act);
